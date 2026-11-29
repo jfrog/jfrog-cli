@@ -29,15 +29,16 @@ import (
 )
 
 const (
-	stdinPrompt          = "Reading the access token from stdin. Paste it and press Enter (input is hidden): "
-	maxTokenInput        = 64 * 1024
-	utf8Bom              = "\xef\xbb\xbf"
-	utf16LittleEndianBom = "\xff\xfe"
-	utf16BigEndianBom    = "\xfe\xff"
-	noReferenceDataNote  = "No token data to show: a reference token can't be parsed locally, and Access doesn't return the details of a revoked or rejected one."
-	maxValueWidth        = 80
-	expiryWarningWindow  = 7 * 24 * time.Hour
-	tokenArgumentError   = "the token can't be passed as an argument, because arguments are visible to other processes and kept in shell history. Pass it with --token-file=<path> or on stdin"
+	stdinPrompt            = "Reading the access token from stdin. Paste it and press Enter (input is hidden): "
+	maxTokenInput          = 64 * 1024
+	utf8Bom                = "\xef\xbb\xbf"
+	utf16LittleEndianBom   = "\xff\xfe"
+	utf16BigEndianBom      = "\xfe\xff"
+	noReferenceDataNote    = "No token data to show: a reference token can't be parsed locally, and the JFrog server didn't return its details."
+	noReferenceDetailsNote = "The JFrog server accepted the token but didn't return its details, so there's no token data to show."
+	maxValueWidth          = 80
+	expiryWarningWindow    = 7 * 24 * time.Hour
+	tokenArgumentError     = "the token can't be passed as an argument, because arguments are visible to other processes and kept in shell history. Pass it with --token-file=<path> or on stdin"
 )
 
 var (
@@ -232,7 +233,11 @@ func printVerifyTable(result *generic.AccessTokenVerifyResult, w io.Writer) erro
 	}
 	sections := []string{verdictLine(result)}
 	if result.Payload == nil && result.Format == generic.TokenFormatReference {
-		sections = append(sections, coreutils.PrintComment(noReferenceDataNote))
+		note := noReferenceDataNote
+		if result.Valid {
+			note = noReferenceDetailsNote
+		}
+		sections = append(sections, coreutils.PrintComment(note))
 	}
 	if result.Payload != nil {
 		fields := newVerifyTable("FIELD", "VALUE")

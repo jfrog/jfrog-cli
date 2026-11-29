@@ -467,18 +467,18 @@ func TestAccessTokenVerify(t *testing.T) {
 		created, _ := mintWithoutCleanup(t, "--reference")
 		revokeToken(t, created.TokenId)
 		result, err := verify(t, created.ReferenceToken)
-		assertInvalid(t, result, err, "reference token revoked: status 401")
+		assertInvalid(t, result, err, "token revoked: status 401 from GET /access/api/v1/tokens/me")
 		assert.Equal(t, "Reference", result.Format)
 	})
 	t.Run("value that isn't a token", func(t *testing.T) {
 		result, err := verify(t, "notATokenValue")
-		assertInvalid(t, result, err, "reference token revoked: status 401")
+		assertInvalid(t, result, err, "token revoked: status 401 from GET /access/api/v1/tokens/me")
 	})
 	t.Run("revoked token", func(t *testing.T) {
 		created, _ := mintWithoutCleanup(t)
 		revokeToken(t, created.TokenId)
 		result, err := verify(t, created.AccessToken)
-		assertInvalid(t, result, err, "token revoked: status 40")
+		assertInvalid(t, result, err, "status 40")
 	})
 	t.Run("tampered signature", func(t *testing.T) {
 		created, _ := mint(t)

@@ -305,11 +305,18 @@ func TestPrintVerifyResult_Table_InvalidWithoutPayload(t *testing.T) {
 func TestPrintVerifyResult_Table_RevokedReferenceToken(t *testing.T) {
 	result := &generic.AccessTokenVerifyResult{
 		Format: generic.TokenFormatReference,
-		Error:  "reference token revoked: status 401 from GET /access/api/v1/tokens/me",
+		Error:  "token revoked: status 401 from GET /access/api/v1/tokens/me; status 401 from GET /artifactory/api/system/version",
 	}
 	var buf bytes.Buffer
 	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
-	assert.Equal(t, "Invalid Reference token: revoked: status 401 from GET /access/api/v1/tokens/me\n\n"+noReferenceDataNote+"\n", buf.String())
+	assert.Equal(t, "Invalid Reference token: revoked: status 401 from GET /access/api/v1/tokens/me; status 401 from GET /artifactory/api/system/version\n\n"+noReferenceDataNote+"\n", buf.String())
+}
+
+func TestPrintVerifyResult_Table_ValidReferenceTokenWithoutDetails(t *testing.T) {
+	result := &generic.AccessTokenVerifyResult{Valid: true, Status: generic.VerifyStatusValid, Format: generic.TokenFormatReference}
+	var buf bytes.Buffer
+	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
+	assert.Equal(t, "Valid Reference token\n\n"+noReferenceDetailsNote+"\n", buf.String())
 }
 
 func TestVerifyFailure_NotLoggedWhenStdoutIsATerminal(t *testing.T) {
