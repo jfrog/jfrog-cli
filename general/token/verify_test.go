@@ -163,8 +163,13 @@ func TestAccessTokenVerifyFlags(t *testing.T) {
 }
 
 func sampleVerifyResult(valid bool) *generic.AccessTokenVerifyResult {
+	status := generic.VerifyStatusInvalid
+	if valid {
+		status = generic.VerifyStatusValid
+	}
 	return &generic.AccessTokenVerifyResult{
 		Valid:  valid,
+		Status: status,
 		Format: generic.TokenFormatJWT,
 		Payload: map[string]interface{}{
 			"jti": "id-1",
@@ -274,6 +279,22 @@ func TestPrintVerifyResult_Table_Invalid(t *testing.T) {
 	assert.Regexp(t, `\x{2502} Identity Token\s+\x{2502}`, out)
 }
 
+func TestPrintVerifyResult_Table_Unverified(t *testing.T) {
+	result := sampleVerifyResult(false)
+	result.Status = generic.VerifyStatusUnverified
+	result.Error = "failed to check the token with the JFrog server (GET /artifactory/api/system/version): connection refused"
+	var buf bytes.Buffer
+	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
+	out := buf.String()
+	assert.True(t, strings.HasPrefix(out, "Couldn't verify JWT: failed to check the token with the JFrog server (GET /artifactory/api/system/version): connection refused\n"), out)
+	assert.NotContains(t, out, "Invalid")
+	assert.Contains(t, out, "TOKEN TYPE (UNVERIFIED)")
+
+	buf.Reset()
+	require.NoError(t, printVerifyResult(result, coreformat.Json, &buf))
+	assert.Contains(t, buf.String(), `"status": "unverified"`)
+}
+
 func TestPrintVerifyResult_Table_InvalidWithoutPayload(t *testing.T) {
 	var buf bytes.Buffer
 	result := &generic.AccessTokenVerifyResult{Error: "failed to parse token: invalid JWT format\x1b[2J"}
@@ -348,12 +369,14 @@ func TestPrintVerifyResult_JSON(t *testing.T) {
 	require.NoError(t, printVerifyResult(sampleVerifyResult(true), coreformat.Json, &buf))
 	var out struct {
 		Valid   bool                   `json:"valid"`
+		Status  string                 `json:"status"`
 		Format  string                 `json:"format"`
 		Types   []string               `json:"types"`
 		Payload map[string]interface{} `json:"payload"`
 	}
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
 	assert.True(t, out.Valid)
+	assert.Equal(t, "valid", out.Status)
 	assert.Equal(t, "JWT", out.Format)
 	assert.Equal(t, []string{"Identity Token"}, out.Types)
 	assert.IsType(t, map[string]interface{}{}, out.Payload["ext"])
@@ -361,8 +384,8 @@ func TestPrintVerifyResult_JSON(t *testing.T) {
 
 func TestPrintVerifyResult_JSON_ParseFailure(t *testing.T) {
 	var buf bytes.Buffer
-	require.NoError(t, printVerifyResult(&generic.AccessTokenVerifyResult{Error: "failed to parse token: x"}, coreformat.Json, &buf))
-	assert.JSONEq(t, `{"valid":false,"error":"failed to parse token: x"}`, buf.String())
+	require.NoError(t, printVerifyResult(&generic.AccessTokenVerifyResult{Status: generic.VerifyStatusInvalid, Error: "failed to parse token: x"}, coreformat.Json, &buf))
+	assert.JSONEq(t, `{"valid":false,"status":"invalid","error":"failed to parse token: x"}`, buf.String())
 }
 
 func TestPrintVerifyResult_JSON_EscapesControlAndFormatCharacters(t *testing.T) {

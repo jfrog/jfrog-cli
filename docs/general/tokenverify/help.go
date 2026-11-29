@@ -23,6 +23,7 @@ Common patterns:
   $ jf atc --reference | jq -r .reference_token | jf atv   # verify a reference token
   $ jf atv --token-file=token.txt                          # read the token from a file
   $ jf atv --token-file=token.txt --format=json | jq 'select(.valid).types'   # types only when the token is valid
+  $ jf atv --token-file=token.txt --format=json | jq -r .status              # valid, invalid or unverified
 
 Gotchas:
 - The token can't be passed as an argument, because arguments are visible to other processes and kept in shell history. Use stdin or --token-file.
@@ -34,7 +35,8 @@ Gotchas:
 - A token with a scope starting with internal: has Internal Token among its types. Connect pairing, Connect device and Mission Control pairing scopes are also reported by name.
 - A JWT is sent to the server only after its signature checks out. A 401 or 403 from GET /artifactory/api/system/version means the JWT was revoked, or, when its aud claim doesn't include Artifactory (jfrt@ or *@), that Artifactory isn't in its audience; the token may still be valid elsewhere.
 - --format=json output has a format field: JWT or Reference. For a reference token, the payload is the token details the server returned.
-- The exit code is 1 when the token is invalid. The payload and the types its scopes claim are printed even when the token is invalid; the table then marks the types as unverified.
+- --format=json output has a status field: valid, invalid (the token was checked and failed), or unverified (the check couldn't be done: no configured server, the server couldn't be reached, or it answered unexpectedly). The table shows the last case as "Couldn't verify".
+- The exit code is 1 when the token is invalid or unverified; check status in the JSON output to tell them apart. The payload and the types its scopes claim are printed even then; the table marks the types as unverified.
 
 Related: jf atc, jf eot
 

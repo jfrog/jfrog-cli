@@ -355,6 +355,7 @@ func TestAccessTokenCreate(t *testing.T) {
 
 type atvOutput struct {
 	Valid   bool                   `json:"valid"`
+	Status  string                 `json:"status"`
 	Error   string                 `json:"error"`
 	Format  string                 `json:"format"`
 	Payload map[string]interface{} `json:"payload"`
@@ -405,12 +406,14 @@ func TestAccessTokenVerify(t *testing.T) {
 	assertValid := func(t *testing.T, result atvOutput, err error, types ...string) {
 		require.NoError(t, err)
 		assert.True(t, result.Valid)
+		assert.Equal(t, "valid", result.Status)
 		assert.Equal(t, "JWT", result.Format)
 		assert.Equal(t, types, result.Types)
 	}
 	assertInvalid := func(t *testing.T, result atvOutput, err error, reason string) {
 		require.Error(t, err)
 		assert.False(t, result.Valid)
+		assert.Equal(t, "invalid", result.Status)
 		assert.Contains(t, result.Error, reason)
 	}
 

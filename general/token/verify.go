@@ -275,6 +275,9 @@ func verdictLine(result *generic.AccessTokenVerifyResult) string {
 		return strings.TrimSpace(coreutils.PrintBold(coreutils.PrintGreen("\u2714 Valid " + subject)))
 	}
 	line := strings.TrimSpace(coreutils.PrintBold(coreutils.PrintRed("\u2716 Invalid " + subject)))
+	if result.Status == generic.VerifyStatusUnverified {
+		line = strings.TrimSpace(coreutils.PrintBold(coreutils.PrintYellow("\u26a0 Couldn't verify " + subject)))
+	}
 	if result.Error != "" {
 		reason := strings.TrimPrefix(strings.TrimPrefix(result.Error, "reference "), "token ")
 		line += ": " + escapeControlCharacters(reason)
