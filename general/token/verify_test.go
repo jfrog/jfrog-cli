@@ -282,11 +282,11 @@ func TestPrintVerifyResult_Table_Invalid(t *testing.T) {
 func TestPrintVerifyResult_Table_Unverified(t *testing.T) {
 	result := sampleVerifyResult(false)
 	result.Status = generic.VerifyStatusUnverified
-	result.Error = "failed to check the token with the JFrog server (GET /artifactory/api/system/version): connection refused"
+	result.Error = "failed to check the token with the JFrog server: GET /artifactory/api/system/version failed: connection refused"
 	var buf bytes.Buffer
 	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
 	out := buf.String()
-	assert.True(t, strings.HasPrefix(out, "Couldn't verify JWT: failed to check the token with the JFrog server (GET /artifactory/api/system/version): connection refused\n"), out)
+	assert.True(t, strings.HasPrefix(out, "Couldn't verify JWT: failed to check the token with the JFrog server: GET /artifactory/api/system/version failed: connection refused\n"), out)
 	assert.NotContains(t, out, "Invalid")
 	assert.Contains(t, out, "TOKEN TYPE (UNVERIFIED)")
 
@@ -305,11 +305,11 @@ func TestPrintVerifyResult_Table_InvalidWithoutPayload(t *testing.T) {
 func TestPrintVerifyResult_Table_RevokedReferenceToken(t *testing.T) {
 	result := &generic.AccessTokenVerifyResult{
 		Format: generic.TokenFormatReference,
-		Error:  "token revoked: status 401 from GET /access/api/v1/tokens/me; status 401 from GET /artifactory/api/system/version",
+		Error:  "token revoked: status 401 from GET /artifactory/api/system/version: Token failed verification: parse",
 	}
 	var buf bytes.Buffer
 	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
-	assert.Equal(t, "Invalid Reference token: revoked: status 401 from GET /access/api/v1/tokens/me; status 401 from GET /artifactory/api/system/version\n\n"+noReferenceDataNote+"\n", buf.String())
+	assert.Equal(t, "Invalid Reference token: revoked: status 401 from GET /artifactory/api/system/version: Token failed verification: parse\n\n"+noReferenceDataNote+"\n", buf.String())
 }
 
 func TestPrintVerifyResult_Table_ValidReferenceTokenWithoutDetails(t *testing.T) {

@@ -467,12 +467,12 @@ func TestAccessTokenVerify(t *testing.T) {
 		created, _ := mintWithoutCleanup(t, "--reference")
 		revokeToken(t, created.TokenId)
 		result, err := verify(t, created.ReferenceToken)
-		assertInvalid(t, result, err, "token revoked: status 401 from GET /access/api/v1/tokens/me")
+		assertInvalid(t, result, err, "token revoked: status 401 from GET /artifactory/api/system/version")
 		assert.Equal(t, "Reference", result.Format)
 	})
 	t.Run("value that isn't a token", func(t *testing.T) {
 		result, err := verify(t, "notATokenValue")
-		assertInvalid(t, result, err, "token revoked: status 401 from GET /access/api/v1/tokens/me")
+		assertInvalid(t, result, err, "token revoked: status 401 from GET /artifactory/api/system/version")
 	})
 	t.Run("revoked token", func(t *testing.T) {
 		created, _ := mintWithoutCleanup(t)
