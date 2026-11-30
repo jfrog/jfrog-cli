@@ -65,6 +65,9 @@ func TestExtractToken(t *testing.T) {
 		{"", "no token provided"},
 		{"   \n", "no token provided"},
 		{"a.b.c\nd.e.f", "the token input contains more than one value; expected a single token"},
+		{"a.b.c\u00a0d.e.f", "the token input contains more than one value; expected a single token"},
+		{"a.b.c\vd.e.f", "the token input contains more than one value; expected a single token"},
+		{"a.b.c\u3000d.e.f", "the token input contains more than one value; expected a single token"},
 	} {
 		_, err := extractToken(tc.raw)
 		assert.ErrorContains(t, err, tc.wantErr, tc.raw)
@@ -250,6 +253,9 @@ func TestPrintVerifyResult_Table_Expiry(t *testing.T) {
 		{json.Number("0"), "never"},
 		{json.Number("1699999999"), "expired"},
 		{json.Number("1700003600"), "expires in 1 hour"},
+		{json.Number("1700000060"), "expires in 1 minute"},
+		{json.Number("1700000059"), "expires in less than a minute"},
+		{json.Number("1700000001"), "expires in less than a minute"},
 		{json.Number("1700000000"), "expired"},
 		{json.Number("1700259200"), "expires in 3 days"},
 		{json.Number("1800000000"), "2027-01-15 08:00:00 UTC (1800000000)"},

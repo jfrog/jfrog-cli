@@ -146,7 +146,7 @@ func extractToken(raw string) (string, error) {
 	if tokenValue == "" {
 		return "", errorutils.CheckErrorf("no token provided: pass it with --token-file=<path> or on stdin")
 	}
-	if strings.ContainsAny(tokenValue, " \t\r\n") {
+	if strings.ContainsFunc(tokenValue, unicode.IsSpace) {
 		return "", errorutils.CheckErrorf("the token input contains more than one value; expected a single token")
 	}
 	return tokenValue, nil
@@ -422,8 +422,10 @@ func remaining(d time.Duration) string {
 		return countOf(int(d/(24*time.Hour)), "day")
 	case d >= time.Hour:
 		return countOf(int(d/time.Hour), "hour")
-	default:
+	case d >= time.Minute:
 		return countOf(int(d/time.Minute), "minute")
+	default:
+		return "less than a minute"
 	}
 }
 

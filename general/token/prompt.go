@@ -64,11 +64,16 @@ func readHiddenInput(input io.Reader) (line, leftover string, err error) {
 		n, readErr := input.Read(buf)
 		for i := 0; i < n; i++ {
 			b := buf[i]
+			if inEscape {
+				inEscape, inSequence = false, b == '[' || b == 'O'
+				// An Esc that ended the previous read was a key press of its own, not Alt+<key>.
+				if inSequence || i > 0 {
+					continue
+				}
+			}
 			switch {
 			case inSequence:
 				inSequence = b < 0x40 || b > 0x7e
-			case inEscape:
-				inEscape, inSequence = false, b == '[' || b == 'O'
 			case b == keyEscape:
 				inEscape = true
 			case b == '\r' || b == '\n':

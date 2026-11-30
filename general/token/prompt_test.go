@@ -2,6 +2,7 @@ package token
 
 import (
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -43,6 +44,29 @@ func TestReadHiddenInput_LongLineAcrossReads(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, token, line)
 	assert.Empty(t, leftover)
+}
+
+func TestReadHiddenInput_EscapeAcrossReads(t *testing.T) {
+	for _, tc := range []struct {
+		parts []string
+		line  string
+	}{
+		{[]string{"\x1b", "eyJ.b.c\r"}, "eyJ.b.c"},
+		{[]string{"a.b\x1b", "[D.c\r"}, "a.b.c"},
+		{[]string{"a.b\x1b", "OA.c\r"}, "a.b.c"},
+		{[]string{"a.b\x1b", "[1;", "5C.c\r"}, "a.b.c"},
+		{[]string{"\x1b", "\x1b", "a.b.c\r"}, "a.b.c"},
+		{[]string{"\x1bx", "a.b.c\r"}, "a.b.c"},
+	} {
+		readers := make([]io.Reader, len(tc.parts))
+		for i, part := range tc.parts {
+			readers[i] = strings.NewReader(part)
+		}
+		line, leftover, err := readHiddenInput(io.MultiReader(readers...))
+		require.NoError(t, err, tc.parts)
+		assert.Equal(t, tc.line, line, tc.parts)
+		assert.Empty(t, leftover, tc.parts)
+	}
 }
 
 func TestReadHiddenInput_SizeLimit(t *testing.T) {
