@@ -445,3 +445,45 @@ func TestPrintVerifyResult_UnsupportedFormat(t *testing.T) {
 	err := printVerifyResult(sampleVerifyResult(true), "xml", &bytes.Buffer{})
 	assert.EqualError(t, err, "unsupported format 'xml' for access-token-verify. Accepted values: table, json")
 }
+
+func TestPrintVerifyResult_Table_Revocability(t *testing.T) {
+	for _, revocability := range []generic.Revocability{generic.Revocable, generic.NonRevocable, generic.RevocabilityUnknown} {
+		result := sampleVerifyResult(true)
+		result.Revocability = revocability
+		var buf bytes.Buffer
+		require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
+		assert.True(t, strings.HasPrefix(buf.String(), "Valid JWT\n\nRevocability: "+string(revocability)+"\n\n┌"), buf.String())
+	}
+}
+
+func TestPrintVerifyResult_Table_RevocabilityBeforeTheReferenceTokenNote(t *testing.T) {
+	result := &generic.AccessTokenVerifyResult{Valid: true, Status: generic.VerifyStatusValid, Format: generic.TokenFormatReference, Revocability: generic.RevocabilityUnknown}
+	var buf bytes.Buffer
+	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
+	assert.Equal(t, "Valid Reference token\n\nRevocability: unknown\n\n"+noReferenceDetailsNote+"\n", buf.String())
+}
+
+func TestPrintVerifyResult_Table_RevocabilityColors(t *testing.T) {
+	defer log.SetIsTerminalFlagsWithCallback(true)()
+	defer color.ForceSetColorLevel(color.TermColorLevel())
+	color.ForceSetColorLevel(color.LevelRgb)
+	for revocability, want := range map[generic.Revocability]string{
+		generic.Revocable:           "revocable",
+		generic.NonRevocable:        coreutils.PrintYellow("non-revocable"),
+		generic.RevocabilityUnknown: coreutils.PrintComment("unknown"),
+	} {
+		result := sampleVerifyResult(true)
+		result.Revocability = revocability
+		var buf bytes.Buffer
+		require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
+		assert.Contains(t, buf.String(), "\n\nRevocability: "+want+"\n\n", revocability)
+	}
+}
+
+func TestPrintVerifyResult_JSON_Revocability(t *testing.T) {
+	result := sampleVerifyResult(true)
+	result.Revocability = generic.NonRevocable
+	var buf bytes.Buffer
+	require.NoError(t, printVerifyResult(result, coreformat.Json, &buf))
+	assert.True(t, strings.HasSuffix(buf.String(), "  \"revocability\": \"non-revocable\"\n}\n"), buf.String())
+}

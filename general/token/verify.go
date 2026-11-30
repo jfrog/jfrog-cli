@@ -232,6 +232,9 @@ func printVerifyTable(result *generic.AccessTokenVerifyResult, w io.Writer) erro
 		return nil
 	}
 	sections := []string{verdictLine(result)}
+	if result.Revocability != "" {
+		sections = append(sections, "Revocability: "+revocabilityValue(result.Revocability))
+	}
 	if result.Payload == nil && result.Format == generic.TokenFormatReference {
 		note := noReferenceDataNote
 		if result.Valid {
@@ -288,6 +291,17 @@ func verdictLine(result *generic.AccessTokenVerifyResult) string {
 		line += ": " + escapeControlCharacters(reason)
 	}
 	return line
+}
+
+func revocabilityValue(revocability generic.Revocability) string {
+	switch revocability {
+	case generic.NonRevocable:
+		return coreutils.PrintYellow(string(revocability))
+	case generic.RevocabilityUnknown:
+		return coreutils.PrintComment(string(revocability))
+	default:
+		return string(revocability)
+	}
 }
 
 func typeName(tokenType generic.TokenType) string {
