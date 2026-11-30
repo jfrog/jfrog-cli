@@ -467,8 +467,8 @@ func TestPrintVerifyResult_Table_RevocabilityIsShownOnceForSeveralTypes(t *testi
 	var buf bytes.Buffer
 	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
 	out := buf.String()
-	assert.Equal(t, 1, strings.Count(out, "non-revocable"), out)
-	assert.Regexp(t, `\x{2502} Admin Token\s+\x{2502} non-revocable\s+\x{2502}\n\x{2502} Internal Token\s+\x{2502}\s+\x{2502}`, out)
+	assert.Equal(t, 1, strings.Count(out, "Non-revocable"), out)
+	assert.Regexp(t, `\x{2502} Admin Token\s+\x{2502} Non-revocable\s+\x{2502}\n\x{2502} Internal Token\s+\x{2502}\s+\x{2502}`, out)
 }
 
 func TestPrintVerifyResult_Table_RevocabilityWithoutTypes(t *testing.T) {
@@ -478,7 +478,7 @@ func TestPrintVerifyResult_Table_RevocabilityWithoutTypes(t *testing.T) {
 	out := buf.String()
 	assert.True(t, strings.HasPrefix(out, "Valid Reference token\n\n"+noReferenceDetailsNote+"\n\n\u250c"), out)
 	assert.NotContains(t, out, "TOKEN TYPE")
-	assert.Regexp(t, `\x{2502} TOKEN REVOCABILITY \x{2502}\n\x{251c}[^\n]*\n\x{2502} unknown\s+\x{2502}`, out)
+	assert.Regexp(t, `\x{2502} TOKEN REVOCABILITY \x{2502}\n\x{251c}[^\n]*\n\x{2502} Unknown\s+\x{2502}`, out)
 }
 
 func TestPrintVerifyResult_Table_NoRevocabilityColumnWithoutRevocability(t *testing.T) {
@@ -493,9 +493,9 @@ func TestPrintVerifyResult_Table_RevocabilityColors(t *testing.T) {
 	defer color.ForceSetColorLevel(color.TermColorLevel())
 	color.ForceSetColorLevel(color.LevelRgb)
 	for revocability, want := range map[generic.Revocability]string{
-		generic.Revocable:           "\u2502 " + coreutils.PrintGreen("revocable") + " ",
-		generic.NonRevocable:        "\u2502 " + coreutils.PrintYellow("non-revocable") + " ",
-		generic.RevocabilityUnknown: "\u2502 " + coreutils.PrintComment("unknown") + " ",
+		generic.Revocable:           "\u2502 " + coreutils.PrintGreen("Revocable") + " ",
+		generic.NonRevocable:        "\u2502 " + coreutils.PrintYellow("Non-revocable") + " ",
+		generic.RevocabilityUnknown: "\u2502 " + coreutils.PrintComment("Unknown") + " ",
 	} {
 		result := sampleVerifyResult(true)
 		result.Revocability = revocability
@@ -510,7 +510,7 @@ func TestPrintVerifyResult_JSON_Revocability(t *testing.T) {
 	result.Revocability = generic.NonRevocable
 	var buf bytes.Buffer
 	require.NoError(t, printVerifyResult(result, coreformat.Json, &buf))
-	assert.True(t, strings.HasSuffix(buf.String(), "  \"revocability\": \"non-revocable\"\n}\n"), buf.String())
+	assert.True(t, strings.HasSuffix(buf.String(), "  \"revocability\": \"Non-revocable\"\n}\n"), buf.String())
 }
 
 func TestPrintVerifyResult_Table_TypesAreBold(t *testing.T) {

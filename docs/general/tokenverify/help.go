@@ -24,7 +24,7 @@ Common patterns:
   $ jf atv --token-file=token.txt                          # read the token from a file
   $ jf atv --token-file=token.txt --format=json | jq 'select(.valid).types'   # types only when the token is valid
   $ jf atv --token-file=token.txt --format=json | jq -r .status              # valid, invalid or unverified
-  $ jf atv --token-file=token.txt --format=json | jq -r .revocability        # revocable, non-revocable or unknown
+  $ jf atv --token-file=token.txt --format=json | jq -r .revocability        # Revocable, Non-revocable or Unknown
 
 Gotchas:
 - The token can't be passed as an argument, because arguments are visible to other processes and kept in shell history. Use stdin or --token-file.
@@ -37,7 +37,7 @@ Gotchas:
 - A JWT is sent to the server only after its signature checks out. The token is checked with two calls, GET /artifactory/api/system/version and GET /access/api/v1/tokens/me, because each turns away some valid tokens (Artifactory a token whose audience excludes it, tokens/me some scopes). The second call is made only when the first doesn't accept the token. When neither does, the message shows the last call's answer, or the last 401 or 403 when there was one, with the server's error message: the token is revoked for a 401, rejected for a 403, and unverified when neither call could be reached or answered as expected. A value that was never a token is reported as revoked too, since the server answers 401 for it.
 - --format=json output has a format field: JWT or Reference. For a reference token, the payload is the token details the server returned.
 - --format=json output has a status field: valid, invalid (the token was checked and failed), or unverified (the check couldn't be done: no configured server, the server couldn't be reached, or it answered unexpectedly). The table shows the last case as "Couldn't verify".
-- A valid token also gets a revocability: revocable, non-revocable or unknown. A non-revocable token can't be revoked and stays valid until it expires. It's decided from the token's expiry, its ext.revocable mark, whether it's refreshable, and the server's revocable expiry threshold, which is read anonymously from GET /access/api/v1/config/shared. It's unknown when something it depends on couldn't be checked, e.g. a reference token's ext field, which the server doesn't return.
+- A valid token also gets a revocability: Revocable, Non-revocable or Unknown. A non-revocable token can't be revoked and stays valid until it expires. It's decided from the token's expiry, its ext.revocable mark, whether it's refreshable, and the server's revocable expiry threshold, which is read anonymously from GET /access/api/v1/config/shared. It's Unknown when something it depends on couldn't be checked, e.g. a reference token's ext field, which the server doesn't return.
 - The exit code is 1 when the token is invalid or unverified; check status in the JSON output to tell them apart. The payload and the types its scopes claim are printed even then; the table marks the types as unverified.
 
 Related: jf atc, jf eot
