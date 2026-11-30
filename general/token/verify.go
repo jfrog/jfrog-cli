@@ -232,9 +232,6 @@ func printVerifyTable(result *generic.AccessTokenVerifyResult, w io.Writer) erro
 		return nil
 	}
 	sections := []string{verdictLine(result)}
-	if result.Revocability != "" {
-		sections = append(sections, "Revocability: "+revocabilityValue(result.Revocability))
-	}
 	if result.Payload == nil && result.Format == generic.TokenFormatReference {
 		note := noReferenceDataNote
 		if result.Valid {
@@ -250,19 +247,38 @@ func printVerifyTable(result *generic.AccessTokenVerifyResult, w io.Writer) erro
 		}
 		sections = append(sections, fields.Render())
 	}
+	if len(result.Types) > 0 || result.Revocability != "" {
+		sections = append(sections, typesTable(result))
+	}
+	_, err := fmt.Fprintln(w, strings.Join(sections, "\n\n"))
+	return errorutils.CheckError(err)
+}
+
+func typesTable(result *generic.AccessTokenVerifyResult) string {
+	var headers table.Row
 	if len(result.Types) > 0 {
 		typeHeader := "TOKEN TYPE"
 		if !result.Valid {
 			typeHeader = "TOKEN TYPE (UNVERIFIED)"
 		}
-		types := newVerifyTable(typeHeader)
-		for _, tokenType := range result.Types {
-			types.AppendRow(table.Row{typeName(tokenType)})
-		}
-		sections = append(sections, types.Render())
+		headers = append(headers, typeHeader)
 	}
-	_, err := fmt.Fprintln(w, strings.Join(sections, "\n\n"))
-	return errorutils.CheckError(err)
+	if result.Revocability != "" {
+		headers = append(headers, "TOKEN REVOCABILITY")
+	}
+	tw := newVerifyTable(headers...)
+	tw.SetColumnConfigs([]table.ColumnConfig{{Name: "TOKEN REVOCABILITY", AutoMerge: true}})
+	for i := 0; i < max(len(result.Types), 1); i++ {
+		var row table.Row
+		if len(result.Types) > 0 {
+			row = append(row, typeName(result.Types[i]))
+		}
+		if result.Revocability != "" {
+			row = append(row, revocabilityValue(result.Revocability))
+		}
+		tw.AppendRow(row)
+	}
+	return tw.Render()
 }
 
 func newVerifyTable(headers ...interface{}) table.Writer {
@@ -300,18 +316,18 @@ func revocabilityValue(revocability generic.Revocability) string {
 	case generic.RevocabilityUnknown:
 		return coreutils.PrintComment(string(revocability))
 	default:
-		return string(revocability)
+		return coreutils.PrintGreen(string(revocability))
 	}
 }
 
 func typeName(tokenType generic.TokenType) string {
 	switch tokenType {
 	case generic.TokenTypeInternal:
-		return coreutils.PrintYellow(string(tokenType))
+		return coreutils.PrintBold(coreutils.PrintYellow(string(tokenType)))
 	case generic.TokenTypeUnknown:
-		return coreutils.PrintComment(string(tokenType))
+		return coreutils.PrintBold(coreutils.PrintComment(string(tokenType)))
 	default:
-		return string(tokenType)
+		return coreutils.PrintBold(string(tokenType))
 	}
 }
 
