@@ -347,6 +347,10 @@ func TestPrintVerifyResult_Table_InternalTypes(t *testing.T) {
 }
 
 func TestPrintVerifyResult_Table_ColorsKeepEscaping(t *testing.T) {
+	if !log.IsColorsSupported() {
+		// Computed once from the environment (TERM=dumb, NO_COLOR, Windows without WT_SESSION), and can't be overridden.
+		t.Skip("colors aren't supported in this environment")
+	}
 	defer log.SetIsTerminalFlagsWithCallback(true)()
 	defer color.ForceSetColorLevel(color.TermColorLevel())
 	color.ForceSetColorLevel(color.LevelRgb)
