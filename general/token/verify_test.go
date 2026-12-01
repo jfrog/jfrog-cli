@@ -489,6 +489,9 @@ func TestPrintVerifyResult_Table_NoRevocabilityColumnWithoutRevocability(t *test
 }
 
 func TestPrintVerifyResult_Table_RevocabilityColors(t *testing.T) {
+	if !log.IsColorsSupported() {
+		t.Skip("colors aren't supported in this environment")
+	}
 	defer log.SetIsTerminalFlagsWithCallback(true)()
 	defer color.ForceSetColorLevel(color.TermColorLevel())
 	color.ForceSetColorLevel(color.LevelRgb)
@@ -514,6 +517,9 @@ func TestPrintVerifyResult_JSON_Revocability(t *testing.T) {
 }
 
 func TestPrintVerifyResult_Table_TypesAreBold(t *testing.T) {
+	if !log.IsColorsSupported() {
+		t.Skip("colors aren't supported in this environment")
+	}
 	defer log.SetIsTerminalFlagsWithCallback(true)()
 	defer color.ForceSetColorLevel(color.TermColorLevel())
 	color.ForceSetColorLevel(color.LevelRgb)
