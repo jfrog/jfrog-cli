@@ -402,12 +402,12 @@ github.com/jfrog/jfrog-apps-config v1.0.1 h1:mtv6k7g8A8BVhlHGlSveapqf4mJfonwvXYL
 github.com/jfrog/jfrog-apps-config v1.0.1/go.mod h1:8AIIr1oY9JuH5dylz2S6f8Ym2MaadPLR6noCBO4C22w=
 github.com/jfrog/jfrog-cli-application v1.0.2-0.20260917110731-d7783acedd8c h1:B/svbJcwCMHjeC+HqpzH9yEC7GEvOj3HPotYpG4Ga7A=
 github.com/jfrog/jfrog-cli-application v1.0.2-0.20260917110731-d7783acedd8c/go.mod h1:RHjDVsgfIE+6N49R1t1nBjbK2Je4VTN7CQm9OlwtFnQ=
-github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261123121052-aa01da19712d h1:ZdiGCo4h3bZJe2YUlHLYEVxIeyOBe2eqoABp5z2A1RU=
-github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261123121052-aa01da19712d/go.mod h1:ym/YAwnhoTN/ElSCNDwagFSVsUf1phcrqXSc0NSfKyg=
+github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261127093500-9bf9b0f718d2 h1:v+F+g0N/XxbtGzQRjwOdSFyW8Vp57MxWqv/9xRn74GI=
+github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261127093500-9bf9b0f718d2/go.mod h1:ym/YAwnhoTN/ElSCNDwagFSVsUf1phcrqXSc0NSfKyg=
 github.com/jfrog/jfrog-cli-core/v2 v2.60.1-0.20261201100631-949e1d31e6aa h1:z/cbSkHgfnPeVQJqBowOTX+V1I73Lf+P+TghILTk0L8=
 github.com/jfrog/jfrog-cli-core/v2 v2.60.1-0.20261201100631-949e1d31e6aa/go.mod h1:drprPyxQdPR+QhQo0Hm3fRBbRffASjavsnPRJ7PDPzI=
-github.com/jfrog/jfrog-cli-evidence v0.11.1-0.20261102090321-5b0bce39abfe h1:BRaNdb6JIdGqGa79XwxIsZHDmZ26pQ5V1cPJ7zYLJoM=
-github.com/jfrog/jfrog-cli-evidence v0.11.1-0.20261102090321-5b0bce39abfe/go.mod h1:4OGLCLQjdHg9PpjFkxvn8bGflOZGEJsoBHAGys7gUio=
+github.com/jfrog/jfrog-cli-evidence v0.11.1-0.20261126070917-89b4fe7af1a0 h1:4alyWQJ1Hd1A0yyNOd/47jepy6O/+hXOTYALIdcyB0s=
+github.com/jfrog/jfrog-cli-evidence v0.11.1-0.20261126070917-89b4fe7af1a0/go.mod h1:4OGLCLQjdHg9PpjFkxvn8bGflOZGEJsoBHAGys7gUio=
 github.com/jfrog/jfrog-cli-platform-services v1.10.1-0.20261123085525-855e89d2464b h1:kaZXl9LqmDsH7ieIugfpAq9rKGy39hhqUmEuiBMfkA8=
 github.com/jfrog/jfrog-cli-platform-services v1.10.1-0.20261123085525-855e89d2464b/go.mod h1:aepFLIsqYJy1rFGkpY5CYwMRNViwjHtJcUaNzrWCCUo=
 github.com/jfrog/jfrog-cli-security v1.41.4 h1:nWsA5jJ6D8aUyj7lyN+71ptRsFgdERGWuU3bmcSYSkk=
