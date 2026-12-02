@@ -44,7 +44,7 @@ var (
 	orderedTokenDetails = []string{"token_id", "subject", "audience", "scope", "issuer", "issued_at", "expiry"}
 	epochFields         = map[string]bool{"iat": true, "issued_at": true, "last_used": true}
 	expiryFields        = map[string]bool{"exp": true, "expiry": true}
-	friendlyFieldNames  = map[string]string{
+	friendlyFieldNames  = map[string]string{ // #nosec G101 -- display names of token fields, not credentials
 		// JWT claims
 		"jti": "JFrog Token ID",
 		"sub": "Subject",
