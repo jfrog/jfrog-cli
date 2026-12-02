@@ -54,7 +54,7 @@ var (
 		"iat": "Issued at",
 		"exp": "Expiry",
 		// Reference token details
-		"token_id":    "Token ID",
+		"token_id":    "JFrog Token ID",
 		"subject":     "Subject",
 		"audience":    "Audience",
 		"scope":       "Scopes",

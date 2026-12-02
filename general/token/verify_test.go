@@ -252,7 +252,7 @@ func TestPrintVerifyResult_Table_ReferenceToken(t *testing.T) {
 		}
 	}
 	assert.Equal(t, []string{
-		"FIELD", "Token ID (token_id)", "Subject (subject)", "Audience (audience)", "Scopes (scope)", "Issuer (issuer)",
+		"FIELD", "JFrog Token ID (token_id)", "Subject (subject)", "Audience (audience)", "Scopes (scope)", "Issuer (issuer)",
 		"Issued at (issued_at)", "Expiry (expiry)", "Description (description)", "Last used (last_used)",
 		"Project key (project_key)", "Refreshable (refreshable)",
 		"TOKEN TYPE", "Identity Token",
