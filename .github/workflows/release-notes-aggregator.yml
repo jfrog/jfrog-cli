@@ -81,25 +81,21 @@ jobs:
           TO       = os.environ["TO_TAG"]
           REPO     = os.environ["MAIN_REPO"]
 
-          MODULES = {
-              "github.com/jfrog/jfrog-cli-artifactory": "jfrog/jfrog-cli-artifactory",
-              "github.com/jfrog/jfrog-cli-security":    "jfrog/jfrog-cli-security",
-              "github.com/jfrog/jfrog-cli-core/v2":     "jfrog/jfrog-cli-core",
-              "github.com/jfrog/jfrog-client-go":       "jfrog/jfrog-client-go",
-              "github.com/jfrog/build-info-go":         "jfrog/build-info-go",
-              "github.com/jfrog/gofrog":                "jfrog/gofrog",
+          # Every direct github.com/jfrog/* requirement in go.mod is tracked
+          # automatically (see parse_gomod). Nothing to maintain for those.
+          MODULE_PREFIX = "github.com/jfrog/"
+
+          # Display name is the repo name unless overridden here.
+          DISPLAY_OVERRIDES = {
+              "jfrog/build-info": "build-info (extractors)",
           }
 
-          DISPLAY = {
-              "jfrog/jfrog-cli":             "jfrog-cli",
-              "jfrog/jfrog-cli-artifactory": "jfrog-cli-artifactory",
-              "jfrog/jfrog-cli-security":    "jfrog-cli-security",
-              "jfrog/jfrog-cli-core":        "jfrog-cli-core",
-              "jfrog/jfrog-client-go":       "jfrog-client-go",
-              "jfrog/build-info-go":         "build-info-go",
-              "jfrog/gofrog":                "gofrog",
-              "jfrog/build-info":            "build-info (extractors)",
-          }
+          # Repos that are NOT in go.mod but should still appear in the notes.
+          # Since there is no go.mod version to diff, we list their merged PRs
+          # between the commit dates of the two jfrog-cli tags.
+          # Format: "owner/repo"
+          EXTRA_REPOS = [
+          ]
 
           # The Maven/Gradle extractors are Java artifacts built in jfrog/build-info.
           # They are not Go modules, so go.mod never shows them: build-info-go pins
@@ -174,7 +170,17 @@ jobs:
               data = api(f"/repos/{repo}/contents/go.mod?ref={ref}")
               return base64.b64decode(data["content"]).decode() if data else ""
 
+          def module_repo(mod):
+              # github.com/jfrog/jfrog-cli-core/v2 -> jfrog/jfrog-cli-core
+              path = mod[len("github.com/"):]
+              return re.sub(r"/v\d+$", "", path)
+
+          def display(repo):
+              return DISPLAY_OVERRIDES.get(repo, repo.split("/")[-1])
+
           def parse_gomod(text):
+              """Return {module: version} for every direct github.com/jfrog/*
+              requirement. Indirect (// indirect) requirements are skipped."""
               vers, in_req = {}, False
               for line in text.splitlines():
                   s = line.strip()
@@ -182,14 +188,16 @@ jobs:
                   if s.startswith("require ("):  in_req = True;  continue
                   if in_req and s == ")":         in_req = False; continue
                   if in_req or s.startswith("require "):
-                      s = s.replace("require ", "").split("//")[0].strip()
-                      parts = s.split()
-                      if len(parts) >= 2 and parts[0] in MODULES:
+                      s = s.replace("require ", "", 1)
+                      body, _, comment = s.partition("//")
+                      if comment.strip().startswith("indirect"): continue
+                      parts = body.split()
+                      if len(parts) >= 2 and parts[0].startswith(MODULE_PREFIX):
                           vers[parts[0]] = parts[1].strip()
               return vers
 
           def extract_hash(version):
-              version = version.strip()
+              version = version.strip().removesuffix("+incompatible")
               if SEMVER_RE.match(version):
                   return version, "tag"
               parts = version.split("-")
@@ -282,8 +290,21 @@ jobs:
               cmp = api(f"/repos/{repo}/compare/{old_sha}...{new_sha}")
               if not cmp or "commits" not in cmp:
                   return []
+              return prs_from_commits(repo, cmp["commits"])
 
-              commits = cmp["commits"]
+          def commit_date(repo, sha):
+              d = api(f"/repos/{repo}/commits/{sha}")
+              return d["commit"]["committer"]["date"] if d else None
+
+          def prs_in_window(repo, since, until):
+              """For repos with no go.mod version to diff: commits on the
+              default branch between two timestamps."""
+              print(f"  {repo}: {since} ... {until}", flush=True)
+              commits = api_paged(f"/repos/{repo}/commits?since={since}&until={until}&per_page=100")
+              # the commits API returns newest first; keep chronological order
+              return prs_from_commits(repo, list(reversed(commits or [])))
+
+          def prs_from_commits(repo, commits):
               print(f"    {len(commits)} commits", flush=True)
               results, seen = [], set()
 
@@ -365,7 +386,7 @@ jobs:
 
           # ── Render ───────────────────────────────────────────────────────────
           def render(from_tag, to_tag, all_prs, changed, skipped, ext_changed):
-              n_repos = len(changed) + 1 + (1 if any(p["repo"] == EXTRACTOR_REPO for p in all_prs) else 0)
+              n_repos = len(changed) + 1 + len(EXTRA_REPOS) + (1 if any(p["repo"] == EXTRACTOR_REPO for p in all_prs) else 0)
               lines = [
                   f"## What changed in {to_tag}",
                   f"",
@@ -384,7 +405,7 @@ jobs:
                   if cat not in by_cat: continue
                   lines += [f"### {CATEGORIES[cat][0]}", ""]
                   for pr in sorted(by_cat[cat], key=lambda p: p["repo"]):
-                      name = DISPLAY.get(pr["repo"], pr["repo"])
+                      name = display(pr["repo"])
                       ref  = f"[#{pr['number']}]({pr['url']})" if pr["number"] \
                              else f"[`{pr['sha']}`]({pr['url']})"
                       lines.append(f"- **[{name}]** {pr['title']} {ref} (@{pr['author']})")
@@ -397,15 +418,13 @@ jobs:
               lines += ["---", "", "### 📊 Summary", "",
                         "| Repository | Changes |", "|---|---|"]
               for repo, n in sorted(counts.items(), key=lambda x: -x[1]):
-                  nm = DISPLAY.get(repo, repo)
-                  lines.append(f"| [{nm}](https://github.com/{repo}) | {n} |")
+                  lines.append(f"| [{display(repo)}](https://github.com/{repo}) | {n} |")
               lines += [f"| **Total** | **{len(all_prs)}** |", "",
                         "### 🔗 Module Version Changes", "",
                         "| Module | From | To |", "|---|---|---|"]
               for mod, (ov, nv) in sorted(changed.items()):
-                  repo = MODULES.get(mod, mod)
-                  nm   = DISPLAY.get(repo, repo)
-                  lines.append(f"| [{nm}](https://github.com/{repo}) | `{ov}` | `{nv}` |")
+                  repo = module_repo(mod)
+                  lines.append(f"| [{display(repo)}](https://github.com/{repo}) | `{ov}` | `{nv}` |")
               for label, (ov, nv, _) in sorted(ext_changed.items()):
                   lines.append(f"| {label} (pinned in build-info-go) | `{ov}` | `{nv}` |")
               lines.append("")
@@ -427,10 +446,10 @@ jobs:
           for mod in sorted(set(old_v) | set(new_v)):
               ov, nv = old_v.get(mod, "(new)"), new_v.get(mod, "(removed)")
               if ov == nv:
-                  skipped.append(DISPLAY.get(MODULES.get(mod, ""), mod))
+                  skipped.append(display(module_repo(mod)))
               else:
                   changed[mod] = (ov, nv)
-                  print(f"  ✅  {DISPLAY.get(MODULES.get(mod,mod),mod)}", flush=True)
+                  print(f"  ✅  {display(module_repo(mod))}", flush=True)
           if skipped:
               print(f"  ⏭️   No change: {', '.join(skipped)}", flush=True)
 
@@ -441,8 +460,7 @@ jobs:
 
           ext_changed = {}
           for mod, (ov, nv) in changed.items():
-              repo = MODULES.get(mod)
-              if not repo: continue
+              repo = module_repo(mod)
               oh, ot = extract_hash(ov)
               nh, nt = extract_hash(nv)
               if oh and nh:
@@ -456,12 +474,22 @@ jobs:
           for label, (ov, nv, prefix) in ext_changed.items():
               all_prs.extend(extractor_prs(label, ov, nv, prefix))
 
+          # Repos that are not in go.mod: use the time window between the tags
+          if EXTRA_REPOS:
+              since = commit_date(REPO, old_sha)
+              until = commit_date(REPO, new_sha)
+              if since and until:
+                  for repo in EXTRA_REPOS:
+                      all_prs.extend(prs_in_window(repo, since, until))
+              else:
+                  print("  ⚠  Could not resolve tag dates — skipping EXTRA_REPOS", flush=True)
+
           md = render(FROM, TO, all_prs, changed, skipped, ext_changed)
           with open("/tmp/RELEASE_NOTES.md", "w") as f:
               f.write(md)
 
           print(md, flush=True)
-          print(f"\n✅  {len(all_prs)} items across {len(changed)+1} repos", flush=True)
+          print(f"\n✅  {len(all_prs)} items across {len(changed)+1+len(EXTRA_REPOS)} repos", flush=True)
           PYEOF
 
       - name: Upload release notes artifact
