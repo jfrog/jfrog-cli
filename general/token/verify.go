@@ -15,7 +15,6 @@ import (
 	"unicode"
 	"unicode/utf16"
 
-	"github.com/jedib0t/go-pretty/v6/table"
 	commonCliUtils "github.com/jfrog/jfrog-cli-core/v2/common/cliutils"
 	"github.com/jfrog/jfrog-cli-core/v2/common/commands"
 	coreformat "github.com/jfrog/jfrog-cli-core/v2/common/format"
@@ -36,17 +35,38 @@ const (
 	utf16BigEndianBom      = "\xfe\xff"
 	noReferenceDataNote    = "No token data to show: a reference token can't be parsed locally, and the JFrog server didn't return its details."
 	noReferenceDetailsNote = "The JFrog server accepted the token but didn't return its details, so there's no token data to show."
-	maxValueWidth          = 80
 	expiryWarningWindow    = 7 * 24 * time.Hour
 	tokenArgumentError     = "the token can't be passed as an argument, because arguments are visible to other processes and kept in shell history. Pass it with --token-file=<path> or on stdin"
 )
 
 var (
 	orderedClaims       = []string{"jti", "sub", "aud", "scp", "iss", "iat", "exp"}
-	orderedTokenDetails = []string{"token_id", "subject", "scope", "issuer", "issued_at", "expiry"}
+	orderedTokenDetails = []string{"token_id", "subject", "audience", "scope", "issuer", "issued_at", "expiry"}
 	epochFields         = map[string]bool{"iat": true, "issued_at": true, "last_used": true}
 	expiryFields        = map[string]bool{"exp": true, "expiry": true}
-	now                 = time.Now
+	friendlyFieldNames  = map[string]string{ // #nosec G101 -- display names of token fields, not credentials
+		// JWT claims
+		"jti": "JFrog Token ID",
+		"sub": "Subject",
+		"aud": "Audience",
+		"scp": "Scopes",
+		"iss": "Issuer",
+		"iat": "Issued at",
+		"exp": "Expiry",
+		// Reference token details
+		"token_id":    "JFrog Token ID",
+		"subject":     "Subject",
+		"audience":    "Audience",
+		"scope":       "Scopes",
+		"issuer":      "Issuer",
+		"issued_at":   "Issued at",
+		"expiry":      "Expiry",
+		"description": "Description",
+		"last_used":   "Last used",
+		"refreshable": "Refreshable",
+		"project_key": "Project key",
+	}
+	now = time.Now
 )
 
 func AccessTokenVerifyCmd(c *cli.Context) error {
@@ -75,7 +95,7 @@ func AccessTokenVerifyCmd(c *cli.Context) error {
 
 	verifyCmd := generic.NewAccessTokenVerifyCommand().SetServerDetails(serverDetails).SetToken(tokenUnderInvestigation)
 	verifyErr := commands.Exec(verifyCmd)
-	printErr := printVerifyResult(verifyCmd.Result(), outputFormat, os.Stdout)
+	printErr := printVerifyResult(verifyCmd.Result(), outputFormat)
 	if verifyErr != nil {
 		verifyErr = verifyFailure(verifyErr)
 	}
@@ -208,7 +228,7 @@ func unsupportedVerifyFormat(outputFormat coreformat.OutputFormat) error {
 	return errorutils.CheckErrorf("unsupported format '%s' for access-token-verify. Accepted values: table, json", outputFormat)
 }
 
-func printVerifyResult(result *generic.AccessTokenVerifyResult, outputFormat coreformat.OutputFormat, w io.Writer) error {
+func printVerifyResult(result *generic.AccessTokenVerifyResult, outputFormat coreformat.OutputFormat) error {
 	switch outputFormat {
 	case coreformat.Json:
 		if result == nil {
@@ -218,55 +238,62 @@ func printVerifyResult(result *generic.AccessTokenVerifyResult, outputFormat cor
 		if err != nil {
 			return errorutils.CheckError(err)
 		}
-		_, err = fmt.Fprintln(w, escapeJSONControlCharacters(string(data)))
-		return errorutils.CheckError(err)
+		log.Output(escapeJSONControlCharacters(string(data)))
+		return nil
 	case coreformat.Table:
-		return printVerifyTable(result, w)
+		return printVerifyTable(result)
 	default:
 		return unsupportedVerifyFormat(outputFormat)
 	}
 }
 
-func printVerifyTable(result *generic.AccessTokenVerifyResult, w io.Writer) error {
+// The token's fields are printed in one table, and its types and revocability in a second one. Whether the token was
+// verified is shown by the verdict line above them.
+func printVerifyTable(result *generic.AccessTokenVerifyResult) error {
 	if result == nil {
 		return nil
 	}
-	sections := []string{verdictLine(result)}
+	log.Output(verdictLine(result))
 	if result.Payload == nil && result.Format == generic.TokenFormatReference {
 		note := noReferenceDataNote
 		if result.Valid {
 			note = noReferenceDetailsNote
 		}
-		sections = append(sections, coreutils.PrintComment(note))
+		log.Output()
+		log.Output(coreutils.PrintComment(note))
 	}
-	if result.Payload != nil {
-		fields := newVerifyTable("FIELD", "VALUE")
-		fields.SetColumnConfigs([]table.ColumnConfig{{Number: 2, WidthMax: maxValueWidth}})
-		for _, row := range payloadRows(result.Payload, result.Format) {
-			fields.AppendRow(table.Row{row.key, row.value})
-		}
-		sections = append(sections, fields.Render())
+	// Without token data (e.g. a token that couldn't be parsed), neither table is printed.
+	fields := payloadRows(result.Payload, result.Format)
+	if len(fields) == 0 && len(result.Types) == 0 {
+		return nil
 	}
-	if len(result.Types) > 0 {
-		typeHeader := "TOKEN TYPE"
-		if !result.Valid {
-			typeHeader = "TOKEN TYPE (UNVERIFIED)"
+	if len(fields) > 0 {
+		log.Output()
+		if err := coreutils.PrintTable(fields, "", "", false); err != nil {
+			return err
 		}
-		types := newVerifyTable(typeHeader)
-		for _, tokenType := range result.Types {
-			types.AppendRow(table.Row{typeName(tokenType)})
-		}
-		sections = append(sections, types.Render())
 	}
-	_, err := fmt.Fprintln(w, strings.Join(sections, "\n\n"))
-	return errorutils.CheckError(err)
+	log.Output()
+	return coreutils.PrintTable(typeRows(result), "", "", false)
 }
 
-func newVerifyTable(headers ...interface{}) table.Writer {
-	tw := table.NewWriter()
-	tw.SetStyle(table.StyleLight)
-	tw.AppendHeader(headers)
-	return tw
+type typeRow struct {
+	Type         string `col-name:"Token Type" omitempty:"true"`
+	Revocability string `col-name:"Token Revocability" auto-merge:"true"`
+}
+
+// One row per type, all with the same revocability, which the table merges into one cell. Without types, the type
+// column is left out.
+func typeRows(result *generic.AccessTokenVerifyResult) []typeRow {
+	revocability := revocabilityValue(result.Revocability)
+	if len(result.Types) == 0 {
+		return []typeRow{{Revocability: revocability}}
+	}
+	rows := make([]typeRow, 0, len(result.Types))
+	for _, tokenType := range result.Types {
+		rows = append(rows, typeRow{Type: typeName(tokenType), Revocability: revocability})
+	}
+	return rows
 }
 
 func verdictLine(result *generic.AccessTokenVerifyResult) string {
@@ -290,22 +317,37 @@ func verdictLine(result *generic.AccessTokenVerifyResult) string {
 	return line
 }
 
+func revocabilityValue(revocability generic.Revocability) string {
+	switch revocability {
+	case generic.NonRevocable:
+		return coreutils.PrintYellow(string(revocability))
+	case generic.RevocabilityUnknown, "":
+		return coreutils.PrintComment(string(generic.RevocabilityUnknown))
+	default:
+		return coreutils.PrintGreen(string(revocability))
+	}
+}
+
 func typeName(tokenType generic.TokenType) string {
 	switch tokenType {
 	case generic.TokenTypeInternal:
-		return coreutils.PrintYellow(string(tokenType))
+		return coreutils.PrintBold(coreutils.PrintYellow(string(tokenType)))
 	case generic.TokenTypeUnknown:
-		return coreutils.PrintComment(string(tokenType))
+		return coreutils.PrintBold(coreutils.PrintComment(string(tokenType)))
 	default:
-		return string(tokenType)
+		return coreutils.PrintBold(string(tokenType))
 	}
 }
 
 type fieldRow struct {
-	key, value string
+	Key   string `col-name:"Field"`
+	Value string `col-name:"Value"`
 }
 
 func payloadRows(payload map[string]interface{}, format generic.TokenFormat) []fieldRow {
+	if payload == nil {
+		return nil
+	}
 	ordered := orderedClaims
 	if format == generic.TokenFormatReference {
 		ordered = orderedTokenDetails
@@ -330,7 +372,7 @@ func payloadRows(payload map[string]interface{}, format generic.TokenFormat) []f
 	case nil:
 	case map[string]interface{}:
 		for _, key := range sortedKeys(ext) {
-			rows = append(rows, fieldRow{coreutils.PrintComment("ext.") + fieldName(key), plainValue(formatClaim(ext[key]))})
+			rows = append(rows, fieldRow{extFieldName(key), plainValue(formatClaim(ext[key]))})
 		}
 	default:
 		rows = append(rows, fieldRow{fieldName("ext"), plainValue(formatClaim(ext))})
@@ -338,8 +380,20 @@ func payloadRows(payload map[string]interface{}, format generic.TokenFormat) []f
 	return rows
 }
 
+// A known field is shown by its friendly name, followed by its name in the token, e.g. "Subject (sub)".
 func fieldName(key string) string {
-	return coreutils.PrintBold(escapeControlCharacters(key))
+	return labeled(friendlyFieldNames[key], escapeControlCharacters(key))
+}
+
+func extFieldName(key string) string {
+	return coreutils.PrintComment("ext.") + coreutils.PrintBold(escapeControlCharacters(key))
+}
+
+func labeled(friendly, name string) string {
+	if friendly == "" {
+		return coreutils.PrintBold(name)
+	}
+	return coreutils.PrintBold(friendly) + " " + coreutils.PrintComment("("+name+")")
 }
 
 func plainValue(value string) string {
