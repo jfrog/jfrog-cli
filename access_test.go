@@ -366,28 +366,22 @@ func TestConfigAddWithTokenAsPassword(t *testing.T) {
 	t.Setenv(coreutils.HomeDir, t.TempDir())
 	user := auth.ExtractUsernameFromAccessToken(*tests.JfrogAccessToken)
 	groupsScope := "applied-permissions/groups:readers"
-	// The server-side fix for scoped tokens on encryptedPassword.
-	scopedTokenMinRtVersion := "7.173.0"
 
 	testCases := []struct {
 		name          string
 		atcArgs       []string
 		expectedScope string
 		reference     bool
-		minRtVersion  string
 	}{
 		{name: "identity JWT", expectedScope: userScope},
 		{name: "identity reference token", atcArgs: []string{"--reference"}, expectedScope: userScope, reference: true},
-		{name: "scoped JWT", atcArgs: []string{"--groups=readers"}, expectedScope: groupsScope,
-			minRtVersion: scopedTokenMinRtVersion},
+		// On Artifactory versions without the server-side fix, the scoped cases fail with 404 from encryptedPassword.
+		{name: "scoped JWT", atcArgs: []string{"--groups=readers"}, expectedScope: groupsScope},
 		{name: "scoped reference token", atcArgs: []string{"--groups=readers", "--reference"}, expectedScope: groupsScope,
-			reference: true, minRtVersion: scopedTokenMinRtVersion},
+			reference: true},
 	}
 	for i, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			if testCase.minRtVersion != "" {
-				validateArtifactoryVersion(t, testCase.minRtVersion)
-			}
 			output, err := runAtcWithCloudFallback(t, append([]string{"atc"}, testCase.atcArgs...)...)
 			require.NoError(t, err)
 			var token auth.CreateTokenResponseData
