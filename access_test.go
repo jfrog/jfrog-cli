@@ -400,21 +400,33 @@ func TestConfigAddWithTokenAsPassword(t *testing.T) {
 				password = token.ReferenceToken
 			}
 
-			serverId := fmt.Sprintf("token-as-password-%d", i)
-			configArgs := []string{"add", serverId, "--interactive=false", "--url=" + *tests.JfrogUrl, "--user=" + user,
-				"--password=" + password, "--enc-password=true"}
-			if testCase.reference {
-				// Without basic-auth-only, the next command first creates a refreshable token using the saved
-				// password, and Artifactory doesn't accept a reference token as the credential for that.
-				configArgs = append(configArgs, "--basic-auth-only=true")
-			}
-			require.NoError(t, coreTests.NewJfrogCli(execMain, "jfrog config", "").Exec(configArgs...))
-			details, err := config.GetSpecificConfig(serverId, false, false)
-			require.NoError(t, err)
-			assert.Equal(t, user, details.User)
-			assert.NotEmpty(t, details.Password)
+			// Run 'config add' the two non-interactive ways CI does: with --interactive=false, and with CI=true and
+			// no flag. It may log warnings about the password, but it must not prompt or fail.
+			for j, ciEnv := range []bool{false, true} {
+				t.Run(fmt.Sprintf("CI=%t", ciEnv), func(t *testing.T) {
+					serverId := fmt.Sprintf("token-as-password-%d-%d", i, j)
+					configArgs := []string{"add", serverId, "--url=" + *tests.JfrogUrl, "--user=" + user,
+						"--password=" + password, "--enc-password=true"}
+					if ciEnv {
+						t.Setenv(coreutils.CI, "true")
+					} else {
+						t.Setenv(coreutils.CI, "false")
+						configArgs = append(configArgs, "--interactive=false")
+					}
+					if testCase.reference {
+						// Without basic-auth-only, the next command first creates a refreshable token using the saved
+						// password, and Artifactory doesn't accept a reference token as the credential for that.
+						configArgs = append(configArgs, "--basic-auth-only=true")
+					}
+					require.NoError(t, coreTests.NewJfrogCli(execMain, "jfrog config", "").Exec(configArgs...))
+					details, err := config.GetSpecificConfig(serverId, false, false)
+					require.NoError(t, err)
+					assert.Equal(t, user, details.User)
+					assert.NotEmpty(t, details.Password)
 
-			assert.NoError(t, coreTests.NewJfrogCli(execMain, "jfrog rt", "").Exec("ping", "--server-id="+serverId))
+					assert.NoError(t, coreTests.NewJfrogCli(execMain, "jfrog rt", "").Exec("ping", "--server-id="+serverId))
+				})
+			}
 		})
 	}
 }
