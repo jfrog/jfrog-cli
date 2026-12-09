@@ -15,11 +15,11 @@ replace (
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/agnivade/levenshtein v1.2.1
-	github.com/buger/jsonparser v1.3.0
+	github.com/agnivade/levenshtein v1.2.2
+	github.com/buger/jsonparser v1.6.1
 	github.com/gocarina/gocsv v0.0.0-20260607070740-0735908c6461
 	github.com/gookit/color v1.6.3
-	github.com/jedib0t/go-pretty/v6 v6.9.2
+	github.com/jedib0t/go-pretty/v6 v6.9.4
 	github.com/jfrog/archiver/v3 v3.6.5
 	github.com/jfrog/build-info-go v1.13.1-0.20261130042843-2747fcc6778b
 	github.com/jfrog/gofrog v1.7.7
@@ -30,9 +30,9 @@ require (
 	github.com/jfrog/jfrog-cli-platform-services v1.10.1-0.20261123085525-855e89d2464b
 	github.com/jfrog/jfrog-cli-security v1.41.4
 	github.com/jfrog/jfrog-client-go v1.55.1-0.20261201094025-f76c665c8a45
-	github.com/jszwec/csvutil v1.10.0
+	github.com/jszwec/csvutil v1.10.2
 	github.com/mattn/go-isatty v0.0.24
-	github.com/moby/moby/api v1.55.0
+	github.com/moby/moby/api v1.57.0
 	github.com/spf13/viper v1.21.0
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.43.0
