@@ -353,6 +353,78 @@ func TestAccessTokenCreate(t *testing.T) {
 	}
 }
 
+// 'jf config add' with a password calls GET /api/security/encryptedPassword with that password. Scoped tokens,
+// such as applied-permissions/groups:<group>, authenticate as token:<username>, and Artifactory returned 404 for
+// them there, so 'jf config add --password <scoped token>' failed. This tests that the command and a follow-up
+// command work with identity and scoped tokens, as JWTs and as reference tokens.
+func TestConfigAddWithTokenAsPassword(t *testing.T) {
+	initAccessTest(t)
+	if *tests.JfrogAccessToken == "" {
+		t.Skip("creating the tokens requires an admin access token, but a token is not provided. Skipping...")
+	}
+	// Keep the servers this test adds out of the shared configuration.
+	t.Setenv(coreutils.HomeDir, t.TempDir())
+	user := auth.ExtractUsernameFromAccessToken(*tests.JfrogAccessToken)
+	groupsScope := "applied-permissions/groups:readers"
+
+	testCases := []struct {
+		name          string
+		atcArgs       []string
+		expectedScope string
+		reference     bool
+	}{
+		{name: "identity JWT", expectedScope: userScope},
+		{name: "identity reference token", atcArgs: []string{"--reference"}, expectedScope: userScope, reference: true},
+		// On Artifactory versions without the server-side fix, the scoped cases fail with 404 from encryptedPassword.
+		{name: "scoped JWT", atcArgs: []string{"--groups=readers"}, expectedScope: groupsScope},
+		{name: "scoped reference token", atcArgs: []string{"--groups=readers", "--reference"}, expectedScope: groupsScope,
+			reference: true},
+	}
+	for i, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			output, err := runAtcWithCloudFallback(t, append([]string{"atc"}, testCase.atcArgs...)...)
+			require.NoError(t, err)
+			var token auth.CreateTokenResponseData
+			require.NoError(t, json.Unmarshal([]byte(output), &token))
+			defer revokeToken(t, token.TokenId)
+			require.Equal(t, testCase.expectedScope, token.Scope)
+			password := token.AccessToken
+			if testCase.reference {
+				require.NotEmpty(t, token.ReferenceToken)
+				password = token.ReferenceToken
+			}
+
+			// Run 'config add' the two non-interactive ways CI does: with --interactive=false, and with CI=true and
+			// no flag. It may log warnings about the password, but it must not prompt or fail.
+			for j, ciEnv := range []bool{false, true} {
+				t.Run(fmt.Sprintf("CI=%t", ciEnv), func(t *testing.T) {
+					serverId := fmt.Sprintf("token-as-password-%d-%d", i, j)
+					configArgs := []string{"add", serverId, "--url=" + *tests.JfrogUrl, "--user=" + user,
+						"--password=" + password, "--enc-password=true"}
+					if ciEnv {
+						t.Setenv(coreutils.CI, "true")
+					} else {
+						t.Setenv(coreutils.CI, "false")
+						configArgs = append(configArgs, "--interactive=false")
+					}
+					if testCase.reference {
+						// Without basic-auth-only, the next command first creates a refreshable token using the saved
+						// password, and Artifactory doesn't accept a reference token as the credential for that.
+						configArgs = append(configArgs, "--basic-auth-only=true")
+					}
+					require.NoError(t, coreTests.NewJfrogCli(execMain, "jfrog config", "").Exec(configArgs...))
+					details, err := config.GetSpecificConfig(serverId, false, false)
+					require.NoError(t, err)
+					assert.Equal(t, user, details.User)
+					assert.NotEmpty(t, details.Password)
+
+					assert.NoError(t, coreTests.NewJfrogCli(execMain, "jfrog rt", "").Exec("ping", "--server-id="+serverId))
+				})
+			}
+		})
+	}
+}
+
 type atvOutput struct {
 	Valid   bool                   `json:"valid"`
 	Status  string                 `json:"status"`
