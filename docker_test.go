@@ -312,6 +312,107 @@ func runPushTest(containerManager container.ContainerManagerType, imageName, mod
 	validateContainerBuild(tests.DockerBuildName, buildNumber, imagePath, module, 7, 5, t)
 }
 
+// TestContainerPushManifestList pushes a tag that is a manifest list: an image index with a
+// platform manifest and a provenance attestation manifest. With the containerd image store,
+// 'docker build' creates one (Docker 29 does it by default). Artifactory then stores only
+// list.manifest.json in the tag folder. Push must still collect build-info, as it does for
+// a multi-platform buildx push.
+func TestContainerPushManifestList(t *testing.T) {
+	if !*tests.TestDocker {
+		t.Skip("Skipping test. To run it, add the '-test.docker=true' option.")
+	}
+	if !dockerUsesContainerdImageStore(t) {
+		t.Skip("Skipping test. A local manifest list needs Docker's containerd image store.")
+	}
+	for _, repo := range []string{tests.DockerLocalRepo, tests.DockerVirtualRepo} {
+		t.Run(repo, func(t *testing.T) {
+			runPushManifestListTest(t, repo)
+		})
+	}
+}
+
+func runPushManifestListTest(t *testing.T, repo string) {
+	imageName := tests.DockerImageName + "-manifest-list"
+	module := imageName + ":1"
+	buildNumber := "1"
+	imageTag := path.Join(*tests.ContainerRegistry, repo, module)
+
+	// '--provenance=mode=min' adds the attestation manifest, so the local image is an index.
+	buildContext := filepath.Join(filepath.FromSlash(tests.GetTestResourcesPath()), "docker")
+	output, err := exec.Command("docker", "build", "--provenance=mode=min", "--tag", imageTag, buildContext).CombinedOutput()
+	require.NoError(t, err, string(output))
+	defer tests2.DeleteTestImage(t, imageTag, container.DockerClient)
+	output, err = exec.Command("docker", "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", imageTag).Output()
+	require.NoError(t, err)
+	platform := strings.TrimSpace(string(output))
+
+	runCmdWithRetries(t, jfrogRtCliTask(container.DockerClient.String()+"-push", imageTag, repo, "--build-name="+tests.DockerBuildName, "--build-number="+buildNumber))
+	defer inttestutils.ContainerTestCleanup(t, serverDetails, artHttpDetails, imageName, tests.DockerBuildName, repo)
+	runRt(t, "build-publish", tests.DockerBuildName, buildNumber)
+
+	publishedBuildInfo, found, err := tests.GetBuildInfo(serverDetails, tests.DockerBuildName, buildNumber)
+	require.NoError(t, err)
+	require.True(t, found, "build info was expected to be found")
+	modules := make(map[string]entities.Module)
+	for _, m := range publishedBuildInfo.BuildInfo.Modules {
+		modules[m.Id] = m
+	}
+
+	// The list module holds list.manifest.json, which shows the manifest list path ran.
+	listModule, ok := modules[module]
+	require.True(t, ok, "expected the manifest list module %q, got modules %v", module, getModuleIds(modules))
+	assert.Equal(t, entities.Docker, listModule.Type)
+	assert.True(t, moduleHasArtifact(listModule, "list.manifest.json"), "expected list.manifest.json in module %q", module)
+
+	// The local platform's module holds the image manifest and its layers.
+	platformModuleId := path.Join(platform, module)
+	platformModule, ok := modules[platformModuleId]
+	require.True(t, ok, "expected the platform module %q, got modules %v", platformModuleId, getModuleIds(modules))
+	assert.True(t, moduleHasArtifact(platformModule, "manifest.json"), "expected manifest.json in module %q", platformModuleId)
+	assert.Greater(t, len(platformModule.Artifacts), 1, "expected the image layers in module %q", platformModuleId)
+
+	// The provenance attestation gets its own module.
+	attestationsModuleId := path.Join(container.AttestationsModuleIdPrefix, module)
+	_, ok = modules[attestationsModuleId]
+	assert.True(t, ok, "expected the attestations module %q, got modules %v", attestationsModuleId, getModuleIds(modules))
+
+	// The build properties are set on the pushed image.
+	searchSpec := spec.NewBuilder().Pattern(path.Join(tests.DockerLocalRepo, imageName, "*")).Build(tests.DockerBuildName).Recursive(true).BuildSpec()
+	searchCmd := generic.NewSearchCommand()
+	searchCmd.SetServerDetails(serverDetails).SetSpec(searchSpec)
+	reader, err := searchCmd.Search()
+	require.NoError(t, err)
+	defer readerCloseAndAssert(t, reader)
+	totalResults, err := reader.Length()
+	assert.NoError(t, err)
+	assert.Greater(t, totalResults, 1, "expected build properties on the pushed image's files")
+}
+
+// dockerUsesContainerdImageStore reports whether Docker stores images in containerd,
+// where an image can be a manifest list locally.
+func dockerUsesContainerdImageStore(t *testing.T) bool {
+	output, err := exec.Command("docker", "info", "--format", "{{json .DriverStatus}}").Output()
+	require.NoError(t, err)
+	return strings.Contains(string(output), "io.containerd.snapshotter")
+}
+
+func moduleHasArtifact(module entities.Module, name string) bool {
+	for _, artifact := range module.Artifacts {
+		if artifact.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func getModuleIds(modules map[string]entities.Module) []string {
+	ids := make([]string, 0, len(modules))
+	for id := range modules {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 func loginToArtifactory(t *testing.T, container *tests.TestContainer) {
 	password := *tests.JfrogPassword
 	user := *tests.JfrogUser
