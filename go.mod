@@ -29,7 +29,7 @@ require (
 	github.com/jfrog/jfrog-cli-evidence v0.11.1-0.20261206081605-79be0b0985e2
 	github.com/jfrog/jfrog-cli-platform-services v1.10.1-0.20261123085525-855e89d2464b
 	github.com/jfrog/jfrog-cli-security v1.41.4
-	github.com/jfrog/jfrog-client-go v1.55.1-0.20261201094025-f76c665c8a45
+	github.com/jfrog/jfrog-client-go v1.55.1-0.20261211112630-279232105d6c
 	github.com/jszwec/csvutil v1.10.0
 	github.com/mattn/go-isatty v0.0.24
 	github.com/moby/moby/api v1.55.0
