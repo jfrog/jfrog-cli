@@ -20,6 +20,7 @@ import (
 	generic "github.com/jfrog/jfrog-cli-core/v2/general/token"
 	coreConfig "github.com/jfrog/jfrog-cli-core/v2/utils/config"
 	"github.com/jfrog/jfrog-cli-core/v2/utils/coreutils"
+	coreTests "github.com/jfrog/jfrog-cli-core/v2/utils/tests"
 	"github.com/jfrog/jfrog-cli/utils/cliutils"
 	"github.com/jfrog/jfrog-client-go/utils/log"
 	"github.com/stretchr/testify/assert"
@@ -188,25 +189,39 @@ func sampleVerifyResult(valid bool) *generic.AccessTokenVerifyResult {
 	}
 }
 
+// Prints the result as the command does and returns stdout. Columns aren't wrapped, so every value stays on one line.
+func printed(t *testing.T, result *generic.AccessTokenVerifyResult, outputFormat coreformat.OutputFormat) string {
+	t.Helper()
+	defer func(width int) { coreutils.DefaultMaxColWidth = width }(coreutils.DefaultMaxColWidth)
+	coreutils.DefaultMaxColWidth = 1000
+	out, err := coreTests.RunCmdWithOutputs(t, func() error { return printVerifyResult(result, outputFormat) })
+	require.NoError(t, err)
+	return out
+}
+
+// The types and revocability table: its header, then one line per type.
+const typesTableHeader = `\x{2502} TOKEN TYPE\s+\x{2502} TOKEN REVOCABILITY\s+\x{2502}\n\x{251c}[^\n]*\n`
+
 func TestPrintVerifyResult_Table_Valid(t *testing.T) {
-	var buf bytes.Buffer
-	require.NoError(t, printVerifyResult(sampleVerifyResult(true), coreformat.Table, &buf))
-	out := buf.String()
-	assert.True(t, strings.HasPrefix(out, "Valid JWT\n\n\u250c"), out)
-	for _, want := range []string{"FIELD", "VALUE", "2023-11-14 22:13:20 UTC (1700000000)", "ext.revocable", "TOKEN TYPE"} {
+	out := printed(t, sampleVerifyResult(true), coreformat.Table)
+	assert.True(t, strings.HasPrefix(out, "Valid JWT\n\n┌"), out)
+	for _, want := range []string{"FIELD", "VALUE", "2023-11-14 22:13:20 UTC (1700000000)", "ext.revocable"} {
 		assert.Contains(t, out, want)
 	}
-	assert.Regexp(t, `\x{2502} Identity Token \x{2502}`, out)
+	for _, want := range []string{"JFrog Token ID (jti)", "Subject (sub)", "Audience (aud)", "Scopes (scp)", "Issuer (iss)", "Issued at (iat)", "Expiry (exp)"} {
+		assert.Regexp(t, `\x{2502} `+regexp.QuoteMeta(want)+`\s+\x{2502}`, out)
+	}
+	// The fields table ends before the types table starts.
+	assert.Regexp(t, `ext\.revocable\s+\x{2502} true\s+\x{2502}\n\x{2514}[^\n]*\n\n\x{250c}[^\n]*\n`+typesTableHeader+`\x{2502} Identity Token\s+\x{2502} Unknown\s+\x{2502}\n\x{2514}[^\n]*\n$`, out)
 	assert.NotContains(t, out, "INTERNAL")
+	assert.NotContains(t, out, "UNVERIFIED")
 	assert.NotContains(t, out, "\x1b")
 }
 
 func TestPrintVerifyResult_Table_ExtThatIsNotAnObject(t *testing.T) {
 	result := sampleVerifyResult(false)
 	result.Payload["ext"] = "not-json"
-	var buf bytes.Buffer
-	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
-	assert.Regexp(t, `\x{2502} ext\s+\x{2502} not-json\s+\x{2502}`, buf.String())
+	assert.Regexp(t, `\x{2502} ext\s+\x{2502} not-json\s+\x{2502}`, printed(t, result, coreformat.Table))
 }
 
 func TestPrintVerifyResult_Table_ReferenceToken(t *testing.T) {
@@ -216,6 +231,7 @@ func TestPrintVerifyResult_Table_ReferenceToken(t *testing.T) {
 		Payload: map[string]interface{}{
 			"token_id":    "id-1",
 			"subject":     "jfac@01h/users/alice",
+			"audience":    "*@*",
 			"scope":       "applied-permissions/user",
 			"issuer":      "jfac@01h",
 			"issued_at":   json.Number("1700000000"),
@@ -223,23 +239,27 @@ func TestPrintVerifyResult_Table_ReferenceToken(t *testing.T) {
 			"description": "",
 			"last_used":   json.Number("1700000100"),
 			"refreshable": false,
+			"project_key": "proj",
 		},
 		Types: []generic.TokenType{generic.TokenTypeIdentity},
 	}
-	var buf bytes.Buffer
-	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
-	out := buf.String()
+	out := printed(t, result, coreformat.Table)
 	assert.True(t, strings.HasPrefix(out, "Valid Reference token\n"), out)
 	var keys []string
 	for _, line := range strings.Split(out, "\n") {
-		if fields := strings.Fields(strings.Trim(line, "\u2502 ")); len(fields) > 0 && strings.HasPrefix(line, "\u2502") {
-			keys = append(keys, fields[0])
+		if cells := strings.Split(line, "│"); len(cells) > 2 {
+			keys = append(keys, strings.TrimSpace(cells[1]))
 		}
 	}
-	assert.Equal(t, []string{"FIELD", "token_id", "subject", "scope", "issuer", "issued_at", "expiry", "description", "last_used", "refreshable", "TOKEN", "Identity"}, keys)
+	assert.Equal(t, []string{
+		"FIELD", "JFrog Token ID (token_id)", "Subject (subject)", "Audience (audience)", "Scopes (scope)", "Issuer (issuer)",
+		"Issued at (issued_at)", "Expiry (expiry)", "Description (description)", "Last used (last_used)",
+		"Project key (project_key)", "Refreshable (refreshable)",
+		"TOKEN TYPE", "Identity Token",
+	}, keys)
 	assert.Contains(t, out, "2023-11-14 22:13:20 UTC (1700000000)")
-	assert.Regexp(t, `expiry\s+\x{2502} never\s`, out)
-	assert.Regexp(t, `description\s+\x{2502} \(empty\)\s`, out)
+	assert.Regexp(t, `\(expiry\)\s+\x{2502} never\s`, out)
+	assert.Regexp(t, `\(description\)\s+\x{2502} \(empty\)\s`, out)
 }
 
 func TestPrintVerifyResult_Table_Expiry(t *testing.T) {
@@ -267,62 +287,53 @@ func TestPrintVerifyResult_Table_Expiry(t *testing.T) {
 		} else {
 			result.Payload["exp"] = tc.exp
 		}
-		var buf bytes.Buffer
-		require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
-		assert.Regexp(t, `exp\s+\x{2502} [^\x{2502}]*`+regexp.QuoteMeta(tc.want), buf.String(), tc.exp)
+		assert.Regexp(t, `\(exp\)\s+\x{2502} [^\x{2502}]*`+regexp.QuoteMeta(tc.want), printed(t, result, coreformat.Table), tc.exp)
 	}
 }
 
 func TestPrintVerifyResult_Table_Invalid(t *testing.T) {
 	result := sampleVerifyResult(false)
 	result.Error = "token expired at 2023-11-14 23:13:20 UTC"
-	var buf bytes.Buffer
-	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
-	out := buf.String()
+	out := printed(t, result, coreformat.Table)
 	assert.True(t, strings.HasPrefix(out, "Invalid JWT: expired at 2023-11-14 23:13:20 UTC\n"), out)
-	assert.Contains(t, out, "sub")
-	assert.Contains(t, out, "TOKEN TYPE (UNVERIFIED)")
-	assert.Regexp(t, `\x{2502} Identity Token\s+\x{2502}`, out)
+	assert.Contains(t, out, "Subject (sub)")
+	assert.NotContains(t, out, "UNVERIFIED")
+	assert.Regexp(t, typesTableHeader+`\x{2502} Identity Token\s+\x{2502} Unknown\s+\x{2502}`, out)
 }
 
 func TestPrintVerifyResult_Table_Unverified(t *testing.T) {
 	result := sampleVerifyResult(false)
 	result.Status = generic.VerifyStatusUnverified
 	result.Error = "failed to check the token with the JFrog server: GET /artifactory/api/system/version failed: connection refused"
-	var buf bytes.Buffer
-	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
-	out := buf.String()
+	result.Revocability = generic.Revocable
+	out := printed(t, result, coreformat.Table)
 	assert.True(t, strings.HasPrefix(out, "Couldn't verify JWT: failed to check the token with the JFrog server: GET /artifactory/api/system/version failed: connection refused\n"), out)
 	assert.NotContains(t, out, "Invalid")
-	assert.Contains(t, out, "TOKEN TYPE (UNVERIFIED)")
+	assert.NotContains(t, out, "UNVERIFIED")
+	assert.Regexp(t, typesTableHeader+`\x{2502} Identity Token\s+\x{2502} Revocable\s+\x{2502}`, out)
 
-	buf.Reset()
-	require.NoError(t, printVerifyResult(result, coreformat.Json, &buf))
-	assert.Contains(t, buf.String(), `"status": "unverified"`)
+	out = printed(t, result, coreformat.Json)
+	assert.Contains(t, out, `"status": "unverified"`)
+	assert.Contains(t, out, `"revocability": "Revocable"`)
 }
 
 func TestPrintVerifyResult_Table_InvalidWithoutPayload(t *testing.T) {
-	var buf bytes.Buffer
 	result := &generic.AccessTokenVerifyResult{Error: "failed to parse token: invalid JWT format\x1b[2J"}
-	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
-	assert.Equal(t, "Invalid token: failed to parse token: invalid JWT format\\x1b[2J\n", buf.String())
+	assert.Equal(t, "Invalid token: failed to parse token: invalid JWT format\\x1b[2J\n", printed(t, result, coreformat.Table))
 }
 
 func TestPrintVerifyResult_Table_RevokedReferenceToken(t *testing.T) {
 	result := &generic.AccessTokenVerifyResult{
-		Format: generic.TokenFormatReference,
-		Error:  "token revoked: status 401 from GET /artifactory/api/system/version: Token failed verification: parse",
+		Format:       generic.TokenFormatReference,
+		Error:        "token revoked: status 401 from GET /artifactory/api/system/version: Token failed verification: parse",
+		Revocability: generic.RevocabilityUnknown,
 	}
-	var buf bytes.Buffer
-	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
-	assert.Equal(t, "Invalid Reference token: revoked: status 401 from GET /artifactory/api/system/version: Token failed verification: parse\n\n"+noReferenceDataNote+"\n", buf.String())
+	assert.Equal(t, "Invalid Reference token: revoked: status 401 from GET /artifactory/api/system/version: Token failed verification: parse\n\n"+noReferenceDataNote+"\n", printed(t, result, coreformat.Table))
 }
 
 func TestPrintVerifyResult_Table_ValidReferenceTokenWithoutDetails(t *testing.T) {
 	result := &generic.AccessTokenVerifyResult{Valid: true, Status: generic.VerifyStatusValid, Format: generic.TokenFormatReference}
-	var buf bytes.Buffer
-	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
-	assert.Equal(t, "Valid Reference token\n\n"+noReferenceDetailsNote+"\n", buf.String())
+	assert.Equal(t, "Valid Reference token\n\n"+noReferenceDetailsNote+"\n", printed(t, result, coreformat.Table))
 }
 
 func TestVerifyFailure_NotLoggedWhenStdoutIsATerminal(t *testing.T) {
@@ -341,11 +352,11 @@ func TestVerifyFailure_NotLoggedWhenStdoutIsATerminal(t *testing.T) {
 func TestPrintVerifyResult_Table_InternalTypes(t *testing.T) {
 	result := sampleVerifyResult(true)
 	result.Types = []generic.TokenType{generic.TokenTypeConnectDevice, generic.TokenTypeAdmin, generic.TokenTypeUnknown, generic.TokenTypeInternal}
-	var buf bytes.Buffer
-	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
-	assert.Regexp(t, `(?s)Connect Device Token.*Admin Token.*Unknown Token Type.*Internal Token`, buf.String())
+	assert.Regexp(t, `(?s)Connect Device Token.*Admin Token.*Unknown Token Type.*Internal Token`, printed(t, result, coreformat.Table))
 }
 
+// The color tests check the verdict line and the table rows: with stdout forced to look like a terminal, the table
+// would ask the test's stdout for its width.
 func TestPrintVerifyResult_Table_ColorsKeepEscaping(t *testing.T) {
 	if !log.IsColorsSupported() {
 		// Computed once from the environment (TERM=dumb, NO_COLOR, Windows without WT_SESSION), and can't be overridden.
@@ -356,24 +367,27 @@ func TestPrintVerifyResult_Table_ColorsKeepEscaping(t *testing.T) {
 	color.ForceSetColorLevel(color.LevelRgb)
 	result := sampleVerifyResult(true)
 	result.Payload["sub"] = "alice\x1b]0;title\x07\x1b[8m"
-	var buf bytes.Buffer
-	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
-	out := buf.String()
-	require.Contains(t, out, "\x1b[", "colors should be on")
-	assert.Contains(t, out, "\u2714 Valid JWT")
-	assert.Contains(t, out, `alice\x1b]0;title\a\x1b[8m`)
-	withoutColors := regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(out, "")
+	var out strings.Builder
+	out.WriteString(verdictLine(result) + "\n")
+	for _, row := range payloadRows(result.Payload, result.Format) {
+		out.WriteString(row.Key + " " + row.Value + "\n")
+	}
+	for _, row := range typeRows(result) {
+		out.WriteString(row.Type + " " + row.Revocability + "\n")
+	}
+	require.Contains(t, out.String(), "\x1b[", "colors should be on")
+	assert.Contains(t, out.String(), "✔ Valid JWT")
+	assert.Contains(t, out.String(), `alice\x1b]0;title\a\x1b[8m`)
+	withoutColors := regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(out.String(), "")
 	assert.NotContains(t, withoutColors, "\x1b")
-	assert.NotContains(t, out, "\x07")
+	assert.NotContains(t, out.String(), "\x07")
 }
 
 func TestPrintVerifyResult_Table_EscapesControlCharacters(t *testing.T) {
 	result := sampleVerifyResult(false)
 	result.Payload["sub"] = "alice\n\nTYPE\nAdmin Token\n\x1b[8m"
 	result.Payload["x\x1b]0;title\x07"] = "rtl\u202etxt"
-	var buf bytes.Buffer
-	require.NoError(t, printVerifyResult(result, coreformat.Table, &buf))
-	out := buf.String()
+	out := printed(t, result, coreformat.Table)
 	assert.NotContains(t, out, "\x1b")
 	assert.NotContains(t, out, "\x07")
 	assert.NotContains(t, out, "\u202e")
@@ -382,8 +396,6 @@ func TestPrintVerifyResult_Table_EscapesControlCharacters(t *testing.T) {
 }
 
 func TestPrintVerifyResult_JSON(t *testing.T) {
-	var buf bytes.Buffer
-	require.NoError(t, printVerifyResult(sampleVerifyResult(true), coreformat.Json, &buf))
 	var out struct {
 		Valid   bool                   `json:"valid"`
 		Status  string                 `json:"status"`
@@ -391,7 +403,7 @@ func TestPrintVerifyResult_JSON(t *testing.T) {
 		Types   []string               `json:"types"`
 		Payload map[string]interface{} `json:"payload"`
 	}
-	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	require.NoError(t, json.Unmarshal([]byte(printed(t, sampleVerifyResult(true), coreformat.Json)), &out))
 	assert.True(t, out.Valid)
 	assert.Equal(t, "valid", out.Status)
 	assert.Equal(t, "JWT", out.Format)
@@ -400,23 +412,21 @@ func TestPrintVerifyResult_JSON(t *testing.T) {
 }
 
 func TestPrintVerifyResult_JSON_ParseFailure(t *testing.T) {
-	var buf bytes.Buffer
-	require.NoError(t, printVerifyResult(&generic.AccessTokenVerifyResult{Status: generic.VerifyStatusInvalid, Error: "failed to parse token: x"}, coreformat.Json, &buf))
-	assert.JSONEq(t, `{"valid":false,"status":"invalid","error":"failed to parse token: x"}`, buf.String())
+	out := printed(t, &generic.AccessTokenVerifyResult{Status: generic.VerifyStatusInvalid, Error: "failed to parse token: x"}, coreformat.Json)
+	assert.JSONEq(t, `{"valid":false,"status":"invalid","error":"failed to parse token: x"}`, out)
 }
 
 func TestPrintVerifyResult_JSON_EscapesControlAndFormatCharacters(t *testing.T) {
 	result := sampleVerifyResult(false)
 	sub := "\u009b2J\u202eadmin\U000E0001\x7f"
 	result.Payload["sub"] = sub
-	var buf bytes.Buffer
-	require.NoError(t, printVerifyResult(result, coreformat.Json, &buf))
+	out := printed(t, result, coreformat.Json)
 	for _, raw := range []string{"\u009b", "\u202e", "\U000E0001", "\x7f"} {
-		assert.NotContains(t, buf.String(), raw)
+		assert.NotContains(t, out, raw)
 	}
-	assert.Contains(t, buf.String(), `\u009b2J\u202eadmin\udb40\udc01\u007f`)
+	assert.Contains(t, out, `\u009b2J\u202eadmin\udb40\udc01\u007f`)
 	var parsed generic.AccessTokenVerifyResult
-	require.NoError(t, json.Unmarshal(buf.Bytes(), &parsed))
+	require.NoError(t, json.Unmarshal([]byte(out), &parsed))
 	assert.Equal(t, sub, parsed.Payload["sub"])
 }
 
@@ -442,6 +452,100 @@ func TestVerifyFailure_LogsEscapedErrorAndHidesItFromErrorHandlers(t *testing.T)
 }
 
 func TestPrintVerifyResult_UnsupportedFormat(t *testing.T) {
-	err := printVerifyResult(sampleVerifyResult(true), "xml", &bytes.Buffer{})
+	err := printVerifyResult(sampleVerifyResult(true), "xml")
 	assert.EqualError(t, err, "unsupported format 'xml' for access-token-verify. Accepted values: table, json")
+}
+
+func TestPrintVerifyResult_Table_TypesAndRevocabilityTable(t *testing.T) {
+	for _, revocability := range []generic.Revocability{generic.Revocable, generic.NonRevocable, generic.RevocabilityUnknown} {
+		result := sampleVerifyResult(true)
+		result.Revocability = revocability
+		out := printed(t, result, coreformat.Table)
+		assert.True(t, strings.HasPrefix(out, "Valid JWT\n\n┌"), out)
+		assert.Regexp(t, typesTableHeader+`\x{2502} Identity Token\s+\x{2502} `+string(revocability)+`\s+\x{2502}\n\x{2514}[^\n]*\n$`, out)
+	}
+}
+
+func TestPrintVerifyResult_Table_SeveralTypesShareOneRevocability(t *testing.T) {
+	result := sampleVerifyResult(true)
+	result.Types = []generic.TokenType{generic.TokenTypeAdmin, generic.TokenTypeInternal}
+	result.Revocability = generic.NonRevocable
+	out := printed(t, result, coreformat.Table)
+	assert.Equal(t, 1, strings.Count(out, "Non-revocable"), out)
+	assert.Regexp(t, typesTableHeader+`\x{2502} Admin Token\s+\x{2502} Non-revocable\s+\x{2502}\n\x{251c}[^\n]*\n\x{2502} Internal Token\s+\x{2502}\s+\x{2502}\n\x{2514}`, out)
+}
+
+func TestPrintVerifyResult_Table_RevocabilityWithoutTypes(t *testing.T) {
+	result := sampleVerifyResult(true)
+	result.Types = nil
+	result.Revocability = generic.Revocable
+	out := printed(t, result, coreformat.Table)
+	assert.NotContains(t, out, "TOKEN TYPE")
+	assert.Regexp(t, `\x{2514}[^\n]*\n\n\x{250c}[^\n]*\n\x{2502} TOKEN REVOCABILITY \x{2502}\n\x{251c}[^\n]*\n\x{2502} Revocable\s+\x{2502}\n\x{2514}[^\n]*\n$`, out)
+}
+
+// Without token data, like the fields table, the types and revocability table isn't printed.
+func TestPrintVerifyResult_Table_NoTablesWithoutTokenData(t *testing.T) {
+	for _, result := range []*generic.AccessTokenVerifyResult{
+		{Status: generic.VerifyStatusInvalid, Error: "failed to parse token: x", Revocability: generic.RevocabilityUnknown},
+		{Status: generic.VerifyStatusUnverified, Format: generic.TokenFormatReference, Error: "failed to check the token with the JFrog server: x", Revocability: generic.Revocable},
+	} {
+		out := printed(t, result, coreformat.Table)
+		assert.NotContains(t, out, "\u2502", out)
+		assert.NotContains(t, out, "REVOCABILITY", out)
+	}
+}
+
+// The revocability is always shown, as Unknown when it couldn't be decided.
+func TestPrintVerifyResult_Table_RevocabilityIsUnknownWithoutAnAnswer(t *testing.T) {
+	out := printed(t, sampleVerifyResult(false), coreformat.Table)
+	assert.Regexp(t, typesTableHeader+`\x{2502} Identity Token\s+\x{2502} Unknown\s+\x{2502}\n\x{2514}`, out)
+}
+
+func TestPrintVerifyResult_Table_RevocabilityColors(t *testing.T) {
+	if !log.IsColorsSupported() {
+		t.Skip("colors aren't supported in this environment")
+	}
+	defer log.SetIsTerminalFlagsWithCallback(true)()
+	defer color.ForceSetColorLevel(color.TermColorLevel())
+	color.ForceSetColorLevel(color.LevelRgb)
+	for revocability, want := range map[generic.Revocability]string{
+		generic.Revocable:           coreutils.PrintGreen("Revocable"),
+		generic.NonRevocable:        coreutils.PrintYellow("Non-revocable"),
+		generic.RevocabilityUnknown: coreutils.PrintComment("Unknown"),
+		"":                          coreutils.PrintComment("Unknown"),
+	} {
+		result := sampleVerifyResult(true)
+		result.Revocability = revocability
+		for _, row := range typeRows(result) {
+			assert.Equal(t, want, row.Revocability, revocability)
+		}
+	}
+}
+
+func TestPrintVerifyResult_JSON_Revocability(t *testing.T) {
+	result := sampleVerifyResult(true)
+	result.Revocability = generic.NonRevocable
+	out := printed(t, result, coreformat.Json)
+	assert.True(t, strings.HasSuffix(out, "  \"revocability\": \"Non-revocable\"\n}\n"), out)
+}
+
+func TestPrintVerifyResult_Table_TypesAreBold(t *testing.T) {
+	if !log.IsColorsSupported() {
+		t.Skip("colors aren't supported in this environment")
+	}
+	defer log.SetIsTerminalFlagsWithCallback(true)()
+	defer color.ForceSetColorLevel(color.TermColorLevel())
+	color.ForceSetColorLevel(color.LevelRgb)
+	result := sampleVerifyResult(true)
+	result.Types = []generic.TokenType{generic.TokenTypeAdmin, generic.TokenTypeInternal, generic.TokenTypeUnknown}
+	var types []string
+	for _, row := range typeRows(result) {
+		types = append(types, row.Type)
+	}
+	assert.Equal(t, []string{
+		coreutils.PrintBold("Admin Token"),
+		coreutils.PrintBold(coreutils.PrintYellow("Internal Token")),
+		coreutils.PrintBold(coreutils.PrintComment("Unknown Token Type")),
+	}, types)
 }
