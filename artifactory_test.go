@@ -31,6 +31,7 @@ import (
 	"github.com/buger/jsonparser"
 	"github.com/jfrog/archiver/v3"
 	gofrogio "github.com/jfrog/gofrog/io"
+	"github.com/jfrog/gofrog/safeconvert"
 	"github.com/jfrog/gofrog/version"
 	"github.com/jfrog/jfrog-cli-artifactory/artifactory/commands/generic"
 	"github.com/jfrog/jfrog-cli-core/v2/artifactory/utils"
@@ -1465,7 +1466,9 @@ func unzipForTest(t *testing.T, zipPath, destDir string) {
 		require.NoError(t, err)
 		out, err := os.Create(target)
 		require.NoError(t, err)
-		_, err = io.CopyN(out, in, int64(file.UncompressedSize64))
+		size, err := safeconvert.Uint64ToInt64(file.UncompressedSize64)
+		require.NoError(t, err)
+		_, err = io.CopyN(out, in, size)
 		assert.NoError(t, err)
 		assert.NoError(t, out.Close())
 		assert.NoError(t, in.Close())
