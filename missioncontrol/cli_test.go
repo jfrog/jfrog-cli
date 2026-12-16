@@ -2,11 +2,16 @@ package missioncontrol
 
 import (
 	"bytes"
+	"flag"
 	"testing"
 
 	coreformat "github.com/jfrog/jfrog-cli-core/v2/common/format"
+	"github.com/jfrog/jfrog-cli-core/v2/utils/coreutils"
+	coretests "github.com/jfrog/jfrog-cli-core/v2/utils/tests"
+	clientlog "github.com/jfrog/jfrog-client-go/utils/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/urfave/cli"
 )
 
 // ---- jpd-add tests ----
@@ -121,3 +126,48 @@ func TestPrintLicenseAcquireResponse_UnsupportedFormat(t *testing.T) {
 	assert.Contains(t, err.Error(), "unsupported format")
 }
 
+// Mission Control commands read --password themselves, so they check the password policy themselves.
+func TestCreateMissionControlDetailsPasswordPolicy(t *testing.T) {
+	cleanUpJfrogHome, err := coretests.SetJfrogHome()
+	require.NoError(t, err)
+	defer cleanUpJfrogHome()
+	// No saved server and no CI: the command would offer to configure one. CI=true skips the offer.
+	t.Setenv(coreutils.CI, "true")
+	testCases := []struct {
+		name        string
+		password    string
+		policy      string
+		expectWarn  bool
+		expectError bool
+	}{
+		{name: "password, warn", password: "password", policy: "warn", expectWarn: true},
+		{name: "password, error", password: "password", policy: "error", expectError: true},
+		{name: "reference token, error", password: coretests.DummyReferenceToken(), policy: "error"},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Setenv(coreutils.PasswordPolicyEnv, testCase.policy)
+			serverId := coretests.UniqueServerId("mc")
+			set := flag.NewFlagSet("test", 0)
+			set.String("url", "https://acme.jfrog.io/mc/", "")
+			set.String("user", "admin", "")
+			set.String("password", testCase.password, "")
+			set.String("server-id", serverId, "")
+			_, stderr, previousLog := coretests.RedirectLogOutputToBuffer()
+			defer clientlog.SetLogger(previousLog)
+
+			details, err := createMissionControlDetails(cli.NewContext(nil, set, nil))
+			if testCase.expectError {
+				assert.ErrorContains(t, err, coretests.ExpectedUnsupportedError)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, testCase.password, details.Password)
+			}
+			if testCase.expectWarn {
+				assert.Contains(t, stderr.String(), "Server ID '"+serverId+"': "+coretests.ExpectedDeprecationWarning)
+			} else {
+				assert.NotContains(t, stderr.String(), coretests.ExpectedDeprecationWarning)
+			}
+		})
+	}
+}

@@ -6,6 +6,9 @@ import (
 
 	coreformat "github.com/jfrog/jfrog-cli-core/v2/common/format"
 	coreconfig "github.com/jfrog/jfrog-cli-core/v2/utils/config"
+	"github.com/jfrog/jfrog-cli-core/v2/utils/coreutils"
+	coretests "github.com/jfrog/jfrog-cli-core/v2/utils/tests"
+	clientlog "github.com/jfrog/jfrog-client-go/utils/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -139,4 +142,62 @@ func TestSanitizeServerDetails(t *testing.T) {
 	// Original must be unchanged.
 	assert.Equal(t, "real-password", original.Password)
 	assert.Equal(t, "real-access-token", original.AccessToken)
+}
+
+func TestPrintConfigShowResponse_WarnsWhenPasswordIsNotReferenceToken(t *testing.T) {
+	referenceToken := coretests.DummyReferenceToken()
+	testCases := []struct {
+		name       string
+		server     *coreconfig.ServerDetails
+		format     coreformat.OutputFormat
+		expectWarn bool
+	}{
+		{name: "table, password server", server: &coreconfig.ServerDetails{ServerId: "password-table", User: "admin", Password: "password"}, format: coreformat.Table, expectWarn: true},
+		{name: "json, password server", server: &coreconfig.ServerDetails{ServerId: "password-json", User: "admin", Password: "password"}, format: coreformat.Json, expectWarn: true},
+		{name: "table, reference token server", server: &coreconfig.ServerDetails{ServerId: "reference-token-table", User: "admin", Password: referenceToken}, format: coreformat.Table},
+		{name: "json, access token server", server: &coreconfig.ServerDetails{ServerId: "access-token-json", User: "admin", AccessToken: "token"}, format: coreformat.Json},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			testCase.server.Url = "https://acme.jfrog.io/"
+			// The warning is logged once per server ID in a process, so each run needs new IDs (go test -count=2).
+			testCase.server.ServerId = coretests.UniqueServerId(testCase.server.ServerId)
+			stdout, stderr, previousLog := coretests.RedirectLogOutputToBuffer()
+			defer clientlog.SetLogger(previousLog)
+
+			var buf bytes.Buffer
+			require.NoError(t, printConfigShowResponse([]*coreconfig.ServerDetails{testCase.server}, testCase.format, &buf))
+
+			// The warning goes to the log (stderr), never into the rendered output, so JSON stays parseable.
+			assert.NotContains(t, buf.String()+stdout.String(), coretests.ExpectedDeprecationWarning)
+			if testCase.expectWarn {
+				assert.Contains(t, stderr.String(), coretests.ExpectedDeprecationWarning)
+				assert.Contains(t, stderr.String(), "Server ID '"+testCase.server.ServerId+"'")
+			} else {
+				assert.NotContains(t, stderr.String(), coretests.ExpectedDeprecationWarning)
+			}
+		})
+	}
+}
+
+// Editing a server must work whatever the password policy says, so users can fix a server saved with a password.
+func TestValidateServerExistenceSkipsPasswordPolicy(t *testing.T) {
+	cleanUpJfrogHome, err := coretests.SetJfrogHome()
+	require.NoError(t, err)
+	defer cleanUpJfrogHome()
+	serverId := coretests.UniqueServerId("password-server")
+	require.NoError(t, coreconfig.SaveServersConf([]*coreconfig.ServerDetails{
+		{ServerId: serverId, Url: "https://acme.jfrog.io/", User: "admin", Password: "password"},
+	}))
+	for _, policy := range []string{"warn", "error"} {
+		t.Run(policy, func(t *testing.T) {
+			t.Setenv(coreutils.PasswordPolicyEnv, policy)
+			_, stderr, previousLog := coretests.RedirectLogOutputToBuffer()
+			defer clientlog.SetLogger(previousLog)
+
+			assert.NoError(t, validateServerExistence(serverId, editOperation))
+			assert.ErrorContains(t, validateServerExistence(serverId, addOperation), "already exists")
+			assert.NotContains(t, stderr.String(), "(saved config)")
+		})
+	}
 }

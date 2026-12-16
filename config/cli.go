@@ -13,10 +13,10 @@ import (
 
 	"github.com/jfrog/jfrog-client-go/auth/cert"
 
+	commonCliUtils "github.com/jfrog/jfrog-cli-core/v2/common/cliutils"
 	"github.com/jfrog/jfrog-cli-core/v2/common/commands"
 	coreformat "github.com/jfrog/jfrog-cli-core/v2/common/format"
 	corecommon "github.com/jfrog/jfrog-cli-core/v2/docs/common"
-	commonCliUtils "github.com/jfrog/jfrog-cli-core/v2/common/cliutils"
 	coreconfig "github.com/jfrog/jfrog-cli-core/v2/utils/config"
 	"github.com/jfrog/jfrog-cli-core/v2/utils/coreutils"
 	"github.com/jfrog/jfrog-cli/docs/config/add"
@@ -203,7 +203,8 @@ func showCmd(c *cli.Context) error {
 	// Read config directly so we can render it.
 	var configs []*coreconfig.ServerDetails
 	if serverId != "" {
-		single, err := coreconfig.GetSpecificConfig(serverId, false, false)
+		// Showing a server must work whatever the password policy says, so users can see what to fix.
+		single, err := coreconfig.GetSpecificConfigSkipPasswordPolicy(serverId, false, false)
 		if err != nil {
 			return err
 		}
@@ -217,15 +218,23 @@ func showCmd(c *cli.Context) error {
 	return printConfigShowResponse(configs, outputFormat, os.Stdout)
 }
 
-func printConfigShowResponse(configs []*coreconfig.ServerDetails, outputFormat coreformat.OutputFormat, w io.Writer) error {
+func printConfigShowResponse(configs []*coreconfig.ServerDetails, outputFormat coreformat.OutputFormat, w io.Writer) (err error) {
 	switch outputFormat {
 	case coreformat.Json:
-		return printConfigShowJSON(configs)
+		err = printConfigShowJSON(configs)
 	case coreformat.Table:
-		return printConfigShowTable(configs, w)
+		err = printConfigShowTable(configs, w)
 	default:
 		return errorutils.CheckErrorf("unsupported format '%s' for config show. Accepted values: table, json", outputFormat)
 	}
+	if err != nil {
+		return err
+	}
+	// Logged as a warning (stderr), so the rendered output stays unchanged and JSON stays parseable.
+	for _, serverDetails := range configs {
+		coreconfig.WarnIfPasswordPolicyViolated(serverDetails)
+	}
+	return nil
 }
 
 // sanitizeServerDetails returns a copy with sensitive fields masked.
@@ -374,7 +383,8 @@ func ValidateServerId(serverId string) error {
 }
 
 func validateServerExistence(serverId string, operation configOperation) error {
-	config, err := commands.GetConfig(serverId, false)
+	// Editing a server must work whatever the password policy says, so users can fix it.
+	config, err := coreconfig.GetSpecificConfigSkipPasswordPolicy(serverId, true, false)
 	serverExist := err == nil && config.ServerId != ""
 	if operation == editOperation && !serverExist {
 		return errorutils.CheckErrorf("Server ID '%s' doesn't exist.", serverId)
