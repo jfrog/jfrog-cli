@@ -802,7 +802,7 @@ var flagsMap = map[string]cli.Flag{
 	},
 	password: cli.StringFlag{
 		Name:  password,
-		Usage: "[Optional] JFrog password.` `",
+		Usage: "[Optional] JFrog reference token. Passwords and API keys are deprecated.` `",
 	},
 	accessToken: cli.StringFlag{
 		Name:  accessToken,
@@ -1884,7 +1884,7 @@ var flagsMap = map[string]cli.Flag{
 	},
 	configPassword: cli.StringFlag{
 		Name:  password,
-		Usage: "[Optional] JFrog Platform password or API key.` `",
+		Usage: "[Optional] JFrog Platform reference token. Passwords and API keys are deprecated: they fail the command in interactive mode, and log a warning with --interactive=false.` `",
 	},
 	configAccessToken: cli.StringFlag{
 		Name:  accessToken,

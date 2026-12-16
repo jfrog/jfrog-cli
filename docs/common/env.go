@@ -108,6 +108,15 @@ const (
 		[Default: None]
 		Specifies the GitHub token to be used for cli version check on Github repository.`
 
+	JfrogCliPasswordPolicy = `    JFROG_CLI_PASSWORD_POLICY
+		[Default: warn]
+		What happens when --password, or the password saved in a server configuration, holds a password or API key
+		instead of a reference token.
+		Possible values are: warn (log a deprecation warning and continue) and error (fail the command).
+		Commands that use a saved server with such a password follow this policy. 'config show', 'config export' and
+		'config use' only warn, and 'config edit' and 'config remove' do not check, so the server can be fixed.
+		It does not apply to interactive 'config add' and 'config edit', which always fail on a password or API key.`
+
 	JfrogCliHideSurvey = `    JFROG_CLI_HIDE_SURVEY
 		[Default: false]
 		Set to true to hide the survey link that appears after successful command execution.
@@ -154,6 +163,7 @@ func GetGlobalEnvVars() string {
 		JfrogCliCommandSummaryOutputDirectory,
 		JfrogSecurityCliAnalyzerManagerVersion,
 		JfrogCliGithubToken,
+		JfrogCliPasswordPolicy,
 		JfrogCliHideSurvey)
 }
 
