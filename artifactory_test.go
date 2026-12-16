@@ -1431,22 +1431,45 @@ func TestArtifactoryUploadAsArchiveWithIncludeDirs(t *testing.T) {
 	// Verify empty dirs.
 	verifyEmptyDirs(t, downloadedEmptyDirs)
 
-	// Check the empty directories inside the archive by downloading without exploding it, using os "unzip" command.
+	// Check the empty directories inside the archive by downloading it without exploding it, and unzipping it
+	// independently of the CLI.
 	assert.NoError(t, fileutils.RemoveTempDir(tests.Out), "Couldn't remove temp dir")
 	assert.NoError(t, os.MkdirAll(tests.Out, 0777))
 	downloadSpecFile, err = tests.CreateSpec(tests.DownloadWithoutExplodeArchives)
 	assert.NoError(t, err)
 	runRt(t, "download", "--spec="+downloadSpecFile)
-	// Change working directory to the zip file's location and unzip it.
-	wd, err := os.Getwd()
-	assert.NoError(t, err, "Failed to get current dir")
-	chdirCallback := clientTestUtils.ChangeDirWithCallback(t, wd, path.Join(tests.Out, "archive", "archive"))
-	defer chdirCallback()
-	cmd := exec.Command("unzip", "archive.zip")
-	assert.NoError(t, errorutils.CheckError(cmd.Run()))
-	chdirCallback()
+	archiveDir := filepath.Join(tests.Out, "archive", "archive")
+	unzipForTest(t, filepath.Join(archiveDir, "archive.zip"), archiveDir)
 	verifyEmptyDirs(t, downloadedEmptyDirs)
 	cleanArtifactoryTest()
+}
+
+// unzipForTest extracts zipPath into destDir with archive/zip, including the directory entries, so the test doesn't
+// depend on an "unzip" executable (not installed on the Windows runners).
+func unzipForTest(t *testing.T, zipPath, destDir string) {
+	reader, err := zip.OpenReader(zipPath)
+	require.NoError(t, err)
+	defer func() {
+		assert.NoError(t, reader.Close())
+	}()
+	destDir = filepath.Clean(destDir)
+	for _, file := range reader.File {
+		target := filepath.Join(destDir, filepath.FromSlash(file.Name))
+		require.True(t, strings.HasPrefix(target, destDir+string(os.PathSeparator)), "illegal path in archive: %s", file.Name)
+		if file.FileInfo().IsDir() {
+			require.NoError(t, os.MkdirAll(target, 0755))
+			continue
+		}
+		require.NoError(t, os.MkdirAll(filepath.Dir(target), 0755))
+		in, err := file.Open()
+		require.NoError(t, err)
+		out, err := os.Create(target)
+		require.NoError(t, err)
+		_, err = io.CopyN(out, in, int64(file.UncompressedSize64))
+		assert.NoError(t, err)
+		assert.NoError(t, out.Close())
+		assert.NoError(t, in.Close())
+	}
 }
 
 func TestArtifactoryUploadWorkDirAsArchive(t *testing.T) {
