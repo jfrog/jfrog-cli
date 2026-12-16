@@ -108,6 +108,7 @@ const (
 		[Default: None]
 		Specifies the GitHub token to be used for cli version check on Github repository.`
 
+	//#nosec G101 -- help text for an environment variable, not a credential.
 	JfrogCliPasswordPolicy = `    JFROG_CLI_PASSWORD_POLICY
 		[Default: warn]
 		What happens when --password, or the password saved in a server configuration, holds a password or API key
