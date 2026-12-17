@@ -141,7 +141,9 @@ const (
 
 	// Access Token Create commands keys
 	AccessTokenCreate = "access-token-create"
+	AccessTokenVerify = "access-token-verify"
 	ExchangeOidcToken = "exchange-oidc-token"
+	TokenFile         = "token-file"
 	Api               = "api"
 	ApiDocsSearch     = "api-docs-search"
 	ApiDocsDescribe   = "api-docs-describe"
@@ -543,6 +545,7 @@ const (
 	// the description to the formats that command actually supports.
 	configShowFormat             = "config-show-format"
 	accessTokenCreateFormat      = "access-token-create-format"
+	accessTokenVerifyFormat      = "access-token-verify-format"
 	exchangeOidcTokenFormat      = "exchange-oidc-token-format"
 	licenseAcquireFormat         = "license-acquire-format"
 	licenseDeployFormat          = "license-deploy-format"
@@ -712,6 +715,14 @@ var flagsMap = map[string]cli.Flag{
 		Name:  Format,
 		Usage: "[Optional] " + components.GetFormatFlagDescription([]format.OutputFormat{format.Json, format.Table}) + "` `",
 	},
+	accessTokenVerifyFormat: cli.StringFlag{
+		Name:  Format,
+		Usage: "[Optional] " + components.GetFormatFlagDescription([]format.OutputFormat{format.Table, format.Json}) + "` `",
+	},
+	TokenFile: cli.StringFlag{
+		Name:  TokenFile,
+		Usage: "[Optional] Path to a file that holds the token to verify, or the JSON output of jf atc. Without it, the token is read from stdin.` `",
+	},
 	exchangeOidcTokenFormat: cli.StringFlag{
 		Name:  Format,
 		Usage: "[Optional] " + components.GetFormatFlagDescription([]format.OutputFormat{format.Json, format.Table}) + "` `",
@@ -791,7 +802,7 @@ var flagsMap = map[string]cli.Flag{
 	},
 	password: cli.StringFlag{
 		Name:  password,
-		Usage: "[Optional] JFrog password.` `",
+		Usage: "[Optional] JFrog reference token. Passwords and API keys are deprecated.` `",
 	},
 	accessToken: cli.StringFlag{
 		Name:  accessToken,
@@ -1873,7 +1884,7 @@ var flagsMap = map[string]cli.Flag{
 	},
 	configPassword: cli.StringFlag{
 		Name:  password,
-		Usage: "[Optional] JFrog Platform password or API key.` `",
+		Usage: "[Optional] JFrog Platform reference token. Passwords and API keys are deprecated: they fail the command in interactive mode, and log a warning with --interactive=false.` `",
 	},
 	configAccessToken: cli.StringFlag{
 		Name:  accessToken,
@@ -2432,6 +2443,9 @@ var commandFlags = map[string][]string{
 		platformUrl, user, password, accessToken, sshPassphrase, sshKeyPath, serverId, ClientCertPath, ClientCertKeyPath,
 		atcProject, atcGrantAdmin, atcGroups, atcScope, atcExpiry,
 		atcRefreshable, atcDescription, atcAudience, atcReference, accessTokenCreateFormat,
+	},
+	AccessTokenVerify: {
+		serverId, TokenFile, accessTokenVerifyFormat,
 	},
 	ExchangeOidcToken: {
 		url, OidcTokenID, OidcAudience, OidcProviderName, OidcProviderType, ApplicationKey, Project, repository, exchangeOidcTokenFormat,

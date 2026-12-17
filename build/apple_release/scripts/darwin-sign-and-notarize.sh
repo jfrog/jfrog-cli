@@ -62,7 +62,7 @@ notarize_app() {
     local current_dir
     current_dir=$(pwd)
 
-    cp -r "$APP_TEMPLATE_PATH" "$temp_dir"
+    cp -R "$APP_TEMPLATE_PATH" "$temp_dir"
     cd "$temp_dir" || exit
 
     local temp_zipped_name="${BINARY_FILE_NAME}-zipped.zip"
