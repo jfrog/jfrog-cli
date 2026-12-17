@@ -400,6 +400,8 @@ const (
 	skipLogin         = "skip-login"
 	validateSha       = "validate-sha"
 
+	skipBuildInfoOnXrayBlock = "skip-build-info-on-xray-block"
+
 	// Apt-specific flags
 	aptDistribution = "dist"
 	aptComponent    = "component"
@@ -2078,6 +2080,10 @@ var flagsMap = map[string]cli.Flag{
 		Name:  validateSha,
 		Usage: "[Default: false] Set to true to enable SHA validation during Docker push.` `",
 	},
+	skipBuildInfoOnXrayBlock: cli.BoolFlag{
+		Name:  skipBuildInfoOnXrayBlock,
+		Usage: "[Default: false] Set to true to push the image without build-info, with a warning, when an Xray policy blocks reading the pushed image from Artifactory (HTTP 403). Without it, the command fails in that case.` `",
+	},
 	Revision: cli.StringFlag{
 		Name:  Revision,
 		Usage: "[Default: main] The specific revision, branch, or tag to download. Defaults to main branch if not specified.` `",
@@ -2229,7 +2235,7 @@ var commandFlags = map[string][]string{
 	},
 	DockerPush: {
 		BuildName, BuildNumber, module, Project,
-		serverId, skipLogin, threads, detailedSummary, validateSha,
+		serverId, skipLogin, threads, detailedSummary, validateSha, skipBuildInfoOnXrayBlock,
 	},
 	DockerPull: {
 		BuildName, BuildNumber, module, Project,
