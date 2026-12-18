@@ -470,6 +470,32 @@ func TestTransferConfig_InvalidFormat_ReturnsError(t *testing.T) {
 	assert.Contains(t, gotErr.Error(), "only the following output formats are supported")
 }
 
+// --- transfer-config --config-transfer-method tests ---
+
+func TestTransferConfig_InvalidConfigTransferMethod_FailsBeforeServerLookup(t *testing.T) {
+	app := cli.NewApp()
+	app.Flags = []cli.Flag{cli.StringFlag{Name: cliutils.ConfigTransferMethod}}
+	app.Action = transferConfigCmd
+	// The server IDs do not exist: reaching the server lookup would yield a different error.
+	err := app.Run([]string{"app", "--" + cliutils.ConfigTransferMethod, "bogus", "no-such-source", "no-such-target"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "bogus")
+	assert.NotContains(t, err.Error(), "no-such-source")
+}
+
+func TestTransferConfig_ConfigTransferMethodFlagRegistration(t *testing.T) {
+	hasFlag := func(command string) bool {
+		for _, f := range cliutils.GetCommandFlags(command) {
+			if f.GetName() == cliutils.ConfigTransferMethod {
+				return true
+			}
+		}
+		return false
+	}
+	assert.True(t, hasFlag(cliutils.TransferConfig))
+	assert.False(t, hasFlag(cliutils.TransferConfigMerge))
+}
+
 // --- permission-target-update --format tests ---
 
 // newPermissionTargetUpdateFormatApp returns a minimal *cli.App with a --format flag for
