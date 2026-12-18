@@ -31,10 +31,12 @@ Common patterns:
   $ jf rt transfer-config source-prod target-cloud
   $ jf rt transfer-config source-prod target-cloud --include-repos="libs-*" --exclude-repos="*-deprecated"
   $ jf rt transfer-config source-prod target-cloud --force
+  $ jf rt transfer-config source-prod target-cloud --config-transfer-method=plugin
 
 Gotchas:
 - DESTRUCTIVE on the target: existing repos, permissions, users, and other config are replaced.
 - The command prompts for confirmation; --force skips it (dangerous).
+- --config-transfer-method selects the import method: auto (default) uses the native API when the target version supports it, otherwise the config-import plugin; native or plugin force one. The native API is available on Artifactory SaaS targets only; use plugin for a self-hosted target.
 - Run when the source server is quiet to avoid drift during the export.
 - Does NOT transfer file content; pair with 'jf rt transfer-files' afterwards.
 
