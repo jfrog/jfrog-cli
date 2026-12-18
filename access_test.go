@@ -630,3 +630,71 @@ func revokeToken(t *testing.T, tokenId string) {
 	assert.NoError(t, err)
 	assert.NoError(t, errorutils.CheckResponseStatus(resp, http.StatusOK))
 }
+
+// TestConfigAddWithTokenAsPassword runs 'jf config add' with an access token given as the password, then runs
+// 'jf rt ping' with the saved configuration. 'config add' sends the password to GET /api/security/encryptedPassword.
+// That endpoint used to look the user up by the principal name, so a token with a non-identity scope (which
+// authenticates as token:<username>) got 404. This failed for scoped JWTs, and from Artifactory 7.171.0 also for
+// scoped reference tokens (RTDEV-101226). The identity tokens are the baseline.
+func TestConfigAddWithTokenAsPassword(t *testing.T) {
+	initAccessTest(t)
+	if *tests.JfrogAccessToken == "" {
+		t.Skip("these tests mint tokens with an admin access token, but a token is not provided. Skipping...")
+	}
+	username := auth.ExtractUsernameFromAccessToken(*tests.JfrogAccessToken)
+	require.NotEmpty(t, username, "could not read the username from the admin access token")
+	// Keep the test servers out of the default home directory.
+	t.Setenv(coreutils.HomeDir, t.TempDir())
+	*tests.JfrogUrl = clientUtils.AddTrailingSlashIfNeeded(*tests.JfrogUrl)
+	// 'readers' is a group that Artifactory creates by default.
+	const scopedGroup = "readers"
+
+	testCases := []struct {
+		name          string
+		atcArgs       []string
+		reference     bool
+		expectedScope string
+	}{
+		{name: "identity JWT", atcArgs: []string{"atc", username}, expectedScope: userScope},
+		{name: "identity reference token", atcArgs: []string{"atc", username, "--reference"}, reference: true, expectedScope: userScope},
+		{name: "scoped JWT", atcArgs: []string{"atc", username, "--groups=" + scopedGroup}, expectedScope: "applied-permissions/groups:" + scopedGroup},
+		{name: "scoped reference token", atcArgs: []string{"atc", username, "--reference", "--groups=" + scopedGroup}, reference: true, expectedScope: "applied-permissions/groups:" + scopedGroup},
+	}
+
+	for i, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			output, err := runAtcWithCloudFallback(t, testCase.atcArgs...)
+			require.NoError(t, err)
+			var created auth.CreateTokenResponseData
+			require.NoError(t, json.Unmarshal([]byte(output), &created))
+			t.Cleanup(func() { revokeToken(t, created.TokenId) })
+			require.Equal(t, testCase.expectedScope, created.Scope)
+			password := created.AccessToken
+			if testCase.reference {
+				require.NotEmpty(t, created.ReferenceToken)
+				password = created.ReferenceToken
+			}
+
+			serverId := fmt.Sprintf("token-as-password-%d", i)
+			// Keep the default --enc-password=true: encrypting the password is the call that failed.
+			err = coreTests.NewJfrogCli(execMain, "jfrog config", "").Exec("add", serverId, "--interactive=false",
+				"--url="+*tests.JfrogUrl, "--user="+username, "--password="+password)
+			if err != nil {
+				assert.NotContains(t, err.Error(), password)
+			}
+			require.NoError(t, err, "'jf config add' with the token as the password failed")
+			t.Cleanup(func() {
+				assert.NoError(t, coreTests.NewJfrogCli(execMain, "jfrog config", "").Exec("rm", serverId, "--quiet"))
+			})
+
+			saved, err := config.GetSpecificConfig(serverId, false, false)
+			require.NoError(t, err)
+			assert.Equal(t, username, saved.User)
+			assert.NotEmpty(t, saved.Password)
+			assert.Empty(t, saved.AccessToken)
+
+			assert.NoError(t, coreTests.NewJfrogCli(execMain, "jfrog rt", "--server-id="+serverId).Exec("ping"),
+				"'jf rt ping' with the saved configuration failed")
+		})
+	}
+}
