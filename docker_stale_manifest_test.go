@@ -42,6 +42,9 @@ func TestBuildDockerCreateFatManifestWithStaleManifest(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, "content.txt"), []byte("RTECO-1727"), 0644))                                           //#nosec G703 -- test code, path built from test workspace
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, "Dockerfile"), []byte("FROM scratch\nARG V\nCOPY content.txt /\nLABEL v=$V\n"), 0644)) //#nosec G703 -- test code, path built from test workspace
 
+	// buildx pushes with the docker credentials, and this test may run before any other test logged docker in.
+	require.NoError(t, runJfrogCliWithoutAssertion("docker", "login", *tests.ContainerRegistry))
+
 	// The image: a manifest list. The stale image: a single manifest, pushed to another tag.
 	listMetadata := buildxPush(t, workspace, imagePath+":1", "linux/amd64,linux/arm64", "list")
 	staleMetadata := buildxPush(t, workspace, imagePath+":stale", "linux/amd64", "stale")
