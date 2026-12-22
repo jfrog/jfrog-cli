@@ -252,4 +252,4 @@ require (
 // RTECO-2796: Skills GitHub remote/virtual support. Remove after the jfrog-cli-artifactory release.
 // replace github.com/jfrog/build-info-go => github.com/jfrog/build-info-go v1.13.1-0.20260915053625-0924f0a616bd
 
-replace github.com/jfrog/jfrog-cli-artifactory => github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261222082109-d17f4ad28d77
+replace github.com/jfrog/jfrog-cli-artifactory => github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261222175416-8cf709fd51e1

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	artUtils "github.com/jfrog/jfrog-cli-core/v2/artifactory/utils"
+	coreBuild "github.com/jfrog/jfrog-cli-core/v2/common/build"
 	rtutils "github.com/jfrog/jfrog-client-go/artifactory/services/utils"
 	"github.com/jfrog/jfrog-client-go/http/httpclient"
 	"github.com/stretchr/testify/assert"
@@ -228,6 +229,7 @@ type ghManifest struct {
 	Repo             string `json:"repo"`
 	Slug             string `json:"slug"`
 	InstalledVersion string `json:"installedVersion"`
+	InstalledLabel   string `json:"installedLabel"`
 	Scope            string `json:"scope"`
 	Agent            string `json:"agent"`
 	ProjectDir       string `json:"projectDir"`
@@ -248,12 +250,13 @@ func readGhManifest(t *testing.T, installDir string) ghManifest {
 	return manifest
 }
 
-// writeGhManifestVersion rewrites the installed version of an install, to simulate an install that
-// is older than the repository.
-func writeGhManifestVersion(t *testing.T, installDir, version string) {
+// ageGhManifest rewrites the installed version of an install to an older commit, to simulate an
+// install that is older than the repository.
+func ageGhManifest(t *testing.T, installDir string) {
 	t.Helper()
 	manifest := readGhManifest(t, installDir)
-	manifest.InstalledVersion = version
+	manifest.InstalledVersion = ghOlderCommit
+	manifest.InstalledLabel = "" // an aged install: list shows the commit when there is no label
 	data, err := json.MarshalIndent(manifest, "", "  ")
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(ghManifestPath(installDir), data, 0600))
@@ -268,6 +271,7 @@ func assertGitHubInstall(t *testing.T, installDir, repo, slug, source, commit, r
 	assert.Equal(t, repo, manifest.Repo, "repo")
 	assert.Equal(t, slug, manifest.Slug, "slug")
 	assert.Equal(t, source, manifest.Source, "source")
+	assert.NotEmpty(t, manifest.InstalledLabel, "installedLabel: the server sends the label of the commit")
 	assert.Equal(t, requestedRef, manifest.RequestedRef, "requestedRef")
 	if commit != "" {
 		assert.Equal(t, commit, manifest.InstalledVersion, "installedVersion is the full commit")
@@ -388,6 +392,7 @@ type ghLocalListRow struct {
 	Repo           string `json:"repo"`
 	Path           string `json:"path"`
 	Source         string `json:"source"`
+	Commit         string `json:"commit"`
 	RegistryLatest string `json:"registryLatest"`
 	Status         string `json:"status"`
 }
@@ -472,11 +477,6 @@ func indexOfRow(rows []ghRepoListRow, name string) int {
 	return 0
 }
 
-// coreBuildRemove removes the local build-info directory of a build, best effort.
-func coreBuildRemove(buildName, buildNumber string) error {
-	return os.RemoveAll(filepath.Join(os.TempDir(), "jfrog-test-build-removal-"+buildName+buildNumber))
-}
-
 // waitForSkillDeindexedInRepo polls the versions API of repo until slug@version is no longer listed.
 func waitForSkillDeindexedInRepo(t *testing.T, repo, slug, version string) {
 	t.Helper()
@@ -544,7 +544,7 @@ func ghInstallAndAge(t *testing.T, repo, slug, source string) (base, installDir,
 	installDir = filepath.Join(base, slug)
 	currentCommit = readGhManifest(t, installDir).InstalledVersion
 	require.NotEqual(t, ghOlderCommit, currentCommit, "the sample repository must have a newer commit than %s", ghOlderCommit)
-	writeGhManifestVersion(t, installDir, ghOlderCommit)
+	ageGhManifest(t, installDir)
 	return base, installDir, currentCommit
 }
 
@@ -673,8 +673,8 @@ func TestAgentSkillsGitHubInstallWrongVersion(t *testing.T) {
 		{"latest", "latest", []string{ghNotFound}},
 		{"local-semver", "1.2.0", []string{ghNotFound}},
 		{"text-with-special-characters", "v1 x&y", []string{ghNotFound}},
-		// A label is not accepted until the server resolves it (the server will accept it in the tag parameter).
-		{"label", "0.0.0-20261218055919-3c718620d614", []string{"is a version label"}},
+		// A label goes to the server in the tag parameter. An unknown label is not found.
+		{"unknown-label", "0.0.0-20200101000000-000000000000", []string{ghNotFound}},
 	}
 	for _, tc := range cases {
 		base := t.TempDir()
@@ -944,7 +944,7 @@ func TestAgentSkillsGitHubUpdatePins(t *testing.T) {
 
 	base, _ := ghInstallPath(t, repos.virtual, ghSkillTagged, "--source="+ghSourceB, "--version="+ghTag)
 	installDir := filepath.Join(base, ghSkillTagged)
-	writeGhManifestVersion(t, installDir, ghOlderCommit)
+	ageGhManifest(t, installDir)
 	summary, err := ghUpdate(t, repos.virtual, ghSkillTagged, "--path="+base)
 	require.NoError(t, err)
 	assert.Equal(t, ghTaggedCommit, summary.Commit)
@@ -1030,8 +1030,8 @@ func TestAgentSkillsGitHubUpdateTwoSources(t *testing.T) {
 	require.NoError(t, ghRun(t, "install", ghSkillShared, "--repo="+repos.virtual, "--source="+ghSourceB, "--harness=claude-code", "--project-dir="+projectDir, "--quiet"))
 	cursorDir := filepath.Join(projectDir, skillProjectRelDir("cursor"), ghSkillShared)
 	claudeDir := filepath.Join(projectDir, skillProjectRelDir("claude-code"), ghSkillShared)
-	writeGhManifestVersion(t, cursorDir, ghOlderCommit)
-	writeGhManifestVersion(t, claudeDir, ghOlderCommit)
+	ageGhManifest(t, cursorDir)
+	ageGhManifest(t, claudeDir)
 	claudeBefore := readGhManifest(t, claudeDir)
 
 	require.NoError(t, ghRun(t, "update", ghSkillShared, "--repo="+repos.virtual, "--harness=cursor,claude-code", "--project-dir="+projectDir, "--quiet"))
@@ -1050,7 +1050,7 @@ func TestAgentSkillsGitHubUpdateDifferentPins(t *testing.T) {
 	cursorDir := filepath.Join(projectDir, skillProjectRelDir("cursor"), ghSkillOnlyInA)
 	claudeDir := filepath.Join(projectDir, skillProjectRelDir("claude-code"), ghSkillOnlyInA)
 	current := readGhManifest(t, claudeDir).InstalledVersion
-	writeGhManifestVersion(t, claudeDir, ghOlderCommit)
+	ageGhManifest(t, claudeDir)
 
 	require.NoError(t, ghRun(t, "update", ghSkillOnlyInA, "--repo="+repos.virtual, "--harness=cursor,claude-code", "--project-dir="+projectDir, "--quiet"))
 	assertGitHubInstall(t, cursorDir, repos.virtual, ghSkillOnlyInA, ghSourceA, ghOlderCommit, ghOlderCommit)
@@ -1188,7 +1188,8 @@ func TestAgentSkillsGitHubListHarness(t *testing.T) {
 	}
 	github, local := rowsOf()
 	assert.Equal(t, ghSourceB, github.Source)
-	assert.Equal(t, ghTaggedCommit, github.Version)
+	assert.Equal(t, ghTag, github.Version, "list shows the label (the tag), not the commit")
+	assert.Equal(t, ghTaggedCommit, github.Commit, "the JSON keeps the commit for scripts")
 	assert.Equal(t, repos.virtual, github.Repo)
 	assert.Empty(t, local.Source, "a local skill has no GitHub source")
 	assert.Equal(t, "1.0.0", local.Version)
@@ -1313,7 +1314,7 @@ func TestAgentSkillsGitHubPublishToVirtual(t *testing.T) {
 	repos := setupGitHubTest(t, kindVirtual)
 	slug, version := "publish-virtual-skill", "1.0.0"
 	buildName, buildNumber := tests.AgentSkillsBuildName+"-virtual", strconv.FormatInt(time.Now().Unix(), 10)
-	t.Cleanup(func() { _ = coreBuildRemove(buildName, buildNumber) })
+	t.Cleanup(func() { _ = coreBuild.RemoveBuildDir(buildName, buildNumber, "") })
 	require.NoError(t, ghRun(t, "publish", createTestSkill(t, slug, version), "--repo="+repos.virtual, "--skip-scan", "--build-name="+buildName, "--build-number="+buildNumber))
 	ghAssertArtifactExists(t, skillArtifactPath(repos.local, slug, version))
 	ghAssertArtifactMissing(t, skillArtifactPath(repos.remote, slug, version))
@@ -1473,16 +1474,20 @@ func TestAgentSkillsGitHubFlowInstallListUpdateList(t *testing.T) {
 		require.Len(t, rows, 1)
 		return rows[0]
 	}
+	label := readGhManifest(t, installDir).InstalledLabel
+	require.NotEmpty(t, label)
 	row := listInstalled()
 	assert.Equal(t, ghSkillOnlyInA, row.Name)
-	assert.Equal(t, current, row.Version)
+	assert.Equal(t, label, row.Version, "list shows the label")
+	assert.Equal(t, current, row.Commit)
 	assert.Equal(t, ghSourceA, row.Source)
 
-	writeGhManifestVersion(t, installDir, ghOlderCommit)
-	assert.Equal(t, ghOlderCommit, listInstalled().Version, "list shows the commit of the manifest")
+	ageGhManifest(t, installDir)
+	assert.Equal(t, ghOlderCommit, listInstalled().Version, "an install without a label shows its commit")
 	require.NoError(t, ghRun(t, "update", ghSkillOnlyInA, "--repo="+repos.virtual, "--harness=cursor", "--project-dir="+projectDir, "--quiet"))
 	row = listInstalled()
-	assert.Equal(t, current, row.Version, "after update, list shows the new commit")
+	assert.Equal(t, label, row.Version, "after update, list shows the label of the new commit")
+	assert.Equal(t, current, row.Commit)
 	assert.Equal(t, ghSourceA, row.Source)
 }
 
@@ -1522,10 +1527,20 @@ func TestAgentSkillsGitHubFlowCI(t *testing.T) {
 // Waiting for server changes
 // ---------------------------------------------------------------------------
 
-// The server will accept the label (0.0.0-<time>-<sha12>) in the tag parameter. When it does, remove the
-// label case in TestAgentSkillsGitHubInstallWrongVersion and the CLI check, and enable this test.
+// The label that list, search and install show (the tag, or 0.0.0-<time>-<sha12>) is accepted by --version.
+// The CLI sends it in the tag parameter. It installs the same commit, and requestedRef holds the label.
 func TestAgentSkillsGitHubInstallByLabel(t *testing.T) {
-	t.Skip("Waiting for the server: the tag parameter does not accept a version label yet.")
+	repos := setupGitHubTest(t, kindVirtual)
+	base, first := ghInstallPath(t, repos.virtual, ghSkillOnlyInA, "--source="+ghSourceA, "--version="+ghOlderCommit)
+	require.NotEmpty(t, first.Version)
+	label := first.Version
+	manifest := assertGitHubInstall(t, filepath.Join(base, ghSkillOnlyInA), repos.virtual, ghSkillOnlyInA, ghSourceA, ghOlderCommit, ghOlderCommit)
+	assert.Equal(t, label, manifest.InstalledLabel)
+
+	base, second := ghInstallPath(t, repos.virtual, ghSkillOnlyInA, "--source="+ghSourceA, "--version="+label)
+	assertGitHubInstall(t, filepath.Join(base, ghSkillOnlyInA), repos.virtual, ghSkillOnlyInA, ghSourceA, ghOlderCommit, label)
+	assert.Equal(t, label, second.Version)
+	assert.Equal(t, ghOlderCommit, second.Commit)
 }
 
 // list shows only the newest cached version of a GitHub skill and source. Older cached versions
