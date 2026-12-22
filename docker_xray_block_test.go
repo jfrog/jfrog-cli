@@ -58,7 +58,7 @@ func TestContainerPushBuildInfoOnXrayBlock(t *testing.T) {
 	t.Run("single manifest", func(t *testing.T) {
 		buildNumber := "single"
 		imageTag := env.buildImage(t, "single", "--provenance=false")
-		require.NoError(t, env.push(t, imageTag, buildNumber, false))
+		require.NoError(t, env.push(imageTag, buildNumber, false))
 		env.assertManifestBlocked(t, imageTag, container.ManifestJsonFile)
 
 		modules := env.publishAndGetModules(t, buildNumber)
@@ -77,7 +77,7 @@ func TestContainerPushBuildInfoOnXrayBlock(t *testing.T) {
 		buildNumber := "list"
 		// '--provenance=mode=min' adds an attestation manifest, so the local image is an index.
 		imageTag := env.buildImage(t, "list", "--provenance=mode=min")
-		require.NoError(t, env.push(t, imageTag, buildNumber, false))
+		require.NoError(t, env.push(imageTag, buildNumber, false))
 		env.assertManifestBlocked(t, imageTag, container.FatManifestJsonFile)
 
 		modules := env.publishAndGetModules(t, buildNumber)
@@ -103,7 +103,7 @@ func TestContainerPushBuildInfoOnXrayBlock(t *testing.T) {
 		tagFolder := path.Dir(env.manifestPath(imageTag, container.ManifestJsonFile))
 		runRt(t, "upload", earlierBlob, path.Join(tagFolder, "sha256__"+strings.Repeat("0", 64)))
 
-		err := env.push(t, imageTag, "earlier-blob", false)
+		err := env.push(imageTag, "earlier-blob", false)
 		env.assertManifestBlocked(t, imageTag, container.ManifestJsonFile)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), coreContainer.SkipBuildInfoOnXrayBlockFlag)
@@ -114,7 +114,7 @@ func TestContainerPushBuildInfoOnXrayBlock(t *testing.T) {
 	t.Run("skip flag", func(t *testing.T) {
 		buildNumber := "skip"
 		imageTag := env.buildImage(t, "skip", "--provenance=false")
-		require.NoError(t, env.push(t, imageTag, buildNumber, true))
+		require.NoError(t, env.push(imageTag, buildNumber, true))
 		env.assertManifestBlocked(t, imageTag, container.ManifestJsonFile)
 		assert.Empty(t, env.publishAndGetModules(t, buildNumber))
 	})
@@ -224,7 +224,7 @@ func (env *xrayBlockTestEnv) buildImage(t *testing.T, name, provenance string) s
 }
 
 // Run 'jf docker push' with build-info collection, with or without --skip-build-info-on-xray-block.
-func (env *xrayBlockTestEnv) push(t *testing.T, imageTag, buildNumber string, skipOnXrayBlock bool) error {
+func (env *xrayBlockTestEnv) push(imageTag, buildNumber string, skipOnXrayBlock bool) error {
 	args := []string{"docker", "push", imageTag, "--build-name=" + env.buildName, "--build-number=" + buildNumber}
 	if skipOnXrayBlock {
 		args = append(args, "--"+coreContainer.SkipBuildInfoOnXrayBlockFlag)
