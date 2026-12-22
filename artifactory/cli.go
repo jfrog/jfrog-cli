@@ -1107,6 +1107,11 @@ func transferConfigCmd(c *cli.Context) error {
 		}
 	}
 
+	configTransferMethod, err := transferconfigcore.ParseConfigTransferMethod(c.String(cliutils.ConfigTransferMethod))
+	if err != nil {
+		return err
+	}
+
 	// Get source Artifactory server
 	sourceServerDetails, err := coreConfig.GetSpecificConfig(c.Args()[0], false, true)
 	if err != nil {
@@ -1123,7 +1128,8 @@ func transferConfigCmd(c *cli.Context) error {
 	transferConfigCommand := transferconfigcore.NewTransferConfigCommand(sourceServerDetails, targetServerDetails).
 		SetForce(c.Bool(cliutils.Force)).SetVerbose(c.Bool(cliutils.Verbose)).SetPreChecks(c.Bool(cliutils.PreChecks)).
 		SetSourceWorkingDir(c.String(cliutils.SourceWorkingDir)).
-		SetTargetWorkingDir(c.String(cliutils.TargetWorkingDir))
+		SetTargetWorkingDir(c.String(cliutils.TargetWorkingDir)).
+		SetConfigTransferMethod(configTransferMethod)
 	includeReposPatterns, excludeReposPatterns := getTransferIncludeExcludeRepos(c)
 	transferConfigCommand.SetIncludeReposPatterns(includeReposPatterns)
 	transferConfigCommand.SetExcludeReposPatterns(excludeReposPatterns)
