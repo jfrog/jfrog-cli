@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -640,7 +641,9 @@ func revokeToken(t *testing.T, tokenId string) {
 // That endpoint used to look the user up by the principal name, so a token with a non-identity scope (which
 // authenticates as token:<username>) got 404. This failed for scoped JWTs, and from Artifactory 7.171.0 also for
 // scoped reference tokens (RTDEV-101226). The identity tokens are the baseline. On Artifactory versions without
-// the server-side fix, the scoped cases fail with 404 from encryptedPassword: that is the bug this test catches.
+// the server-side fix, the scoped JWT and scoped reference token cases that reach Artifactory fail with 404 from
+// encryptedPassword: that is the bug this test catches. Each token also runs in the password policy modes
+// (RTECO-2779), see configAddPasswordModes.
 func TestConfigAddWithTokenAsPassword(t *testing.T) {
 	initAccessTest(t)
 	if *tests.JfrogAccessToken == "" {
@@ -685,19 +688,17 @@ func TestConfigAddWithTokenAsPassword(t *testing.T) {
 				password = created.ReferenceToken
 			}
 
-			// Run 'config add' the two non-interactive ways CI does: with --interactive=false, and with CI=true and no
-			// flag. It may warn about the password, but it must not prompt or fail.
-			for j, ciEnv := range []bool{false, true} {
-				t.Run(fmt.Sprintf("CI=%t", ciEnv), func(t *testing.T) {
+			// The modes follow the password policy (RTECO-2779): --password accepts a reference token in every mode.
+			// Any other value, a JWT included, only warns in non-interactive mode, and fails under
+			// JFROG_CLI_PASSWORD_POLICY=error or in interactive mode, where nothing is saved.
+			for j, mode := range configAddPasswordModes {
+				t.Run(mode.name, func(t *testing.T) {
 					serverId := fmt.Sprintf("token-as-password-%d-%d", i, j)
+					t.Setenv(coreutils.CI, strconv.FormatBool(mode.ci))
+					t.Setenv(coreutils.PasswordPolicyEnv, mode.policy)
 					// Keep the default --enc-password=true: encrypting the password is the call that failed.
-					configArgs := []string{"add", serverId, "--url=" + *tests.JfrogUrl, "--user=" + tokenUser, "--password=" + password}
-					if ciEnv {
-						t.Setenv(coreutils.CI, "true")
-					} else {
-						t.Setenv(coreutils.CI, "false")
-						configArgs = append(configArgs, "--interactive=false")
-					}
+					configArgs := append([]string{"add", serverId, "--url=" + *tests.JfrogUrl, "--user=" + tokenUser,
+						"--password=" + password}, mode.args...)
 					if testCase.reference {
 						// Without --basic-auth-only, the next command first creates a refreshable token with the saved
 						// password, and Artifactory doesn't accept a reference token as the credential for that (400).
@@ -706,6 +707,14 @@ func TestConfigAddWithTokenAsPassword(t *testing.T) {
 					err := coreTests.NewJfrogCli(execMain, "jfrog config", "").Exec(configArgs...)
 					if err != nil {
 						assert.NotContains(t, err.Error(), password)
+					}
+
+					if !testCase.reference && mode.rejectsNonReference {
+						// The policy check runs before any call to Artifactory, so this does not depend on the server fix.
+						require.Error(t, err, "'jf config add' accepted a JWT as the password")
+						assert.Contains(t, err.Error(), "--password accepts only a reference token")
+						assert.False(t, isServerConfigured(t, serverId), "the rejected server was saved")
+						return
 					}
 					require.NoError(t, err, "'jf config add' with the token as the password failed")
 					t.Cleanup(func() {
@@ -719,10 +728,39 @@ func TestConfigAddWithTokenAsPassword(t *testing.T) {
 					assert.NotEmpty(t, saved.Password)
 					assert.Empty(t, saved.AccessToken)
 
+					// Under JFROG_CLI_PASSWORD_POLICY=error this also checks that the saved reference token passes the
+					// check on saved servers.
 					assert.NoError(t, coreTests.NewJfrogCli(execMain, "jfrog rt", "--server-id="+serverId).Exec("ping"),
 						"'jf rt ping' with the saved configuration failed")
 				})
 			}
 		})
 	}
+}
+
+// configAddPasswordModes are the ways TestConfigAddWithTokenAsPassword runs 'jf config add'.
+var configAddPasswordModes = []struct {
+	name   string
+	ci     bool
+	policy string
+	args   []string
+	// rejectsNonReference is true when the password policy fails 'config add' for a password that is not a
+	// reference token, such as a JWT.
+	rejectsNonReference bool
+}{
+	{name: "non-interactive", args: []string{"--interactive=false"}},
+	{name: "CI=true", ci: true},
+	{name: "policy error", policy: "error", args: []string{"--interactive=false"}, rejectsNonReference: true},
+	{name: "interactive", args: []string{"--interactive=true"}, rejectsNonReference: true},
+}
+
+func isServerConfigured(t *testing.T, serverId string) bool {
+	servers, err := config.GetAllServersConfigs()
+	require.NoError(t, err)
+	for _, server := range servers {
+		if server.ServerId == serverId {
+			return true
+		}
+	}
+	return false
 }
