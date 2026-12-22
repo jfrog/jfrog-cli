@@ -599,6 +599,10 @@ func TestOidcExchangeToken(t *testing.T) {
 		t.Skip("No token ID available in environment, skipping test")
 		return
 	}
+	// This test needs a client with no URL and no credentials. Restore the shared client afterwards, so the tests
+	// that run after it still reach the platform.
+	previousAccessCli := accessCli
+	t.Cleanup(func() { accessCli = previousAccessCli })
 	accessCli = coreTests.NewJfrogCli(execMain, "jfrog", "")
 
 	output := accessCli.RunCliCmdWithOutput(t, "eot", "setup-jfrog-cli-test", "--url=https://ecosysjfrog.jfrog.io")
@@ -669,6 +673,11 @@ func TestConfigAddWithTokenAsPassword(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(output), &created))
 			t.Cleanup(func() { revokeToken(t, created.TokenId) })
 			require.Equal(t, testCase.expectedScope, created.Scope)
+			// On cloud, runAtcWithCloudFallback can create the token for a differently formatted username.
+			// Take the user from the token, so 'config add' gets the user the token belongs to.
+			// 'jf atc' returns the JWT with the reference token too.
+			tokenUser := auth.ExtractUsernameFromAccessToken(created.AccessToken)
+			require.NotEmpty(t, tokenUser, "could not read the username from the created token")
 			password := created.AccessToken
 			if testCase.reference {
 				require.NotEmpty(t, created.ReferenceToken)
@@ -678,7 +687,7 @@ func TestConfigAddWithTokenAsPassword(t *testing.T) {
 			serverId := fmt.Sprintf("token-as-password-%d", i)
 			// Keep the default --enc-password=true: encrypting the password is the call that failed.
 			err = coreTests.NewJfrogCli(execMain, "jfrog config", "").Exec("add", serverId, "--interactive=false",
-				"--url="+*tests.JfrogUrl, "--user="+username, "--password="+password)
+				"--url="+*tests.JfrogUrl, "--user="+tokenUser, "--password="+password)
 			if err != nil {
 				assert.NotContains(t, err.Error(), password)
 			}
@@ -689,7 +698,8 @@ func TestConfigAddWithTokenAsPassword(t *testing.T) {
 
 			saved, err := config.GetSpecificConfig(serverId, false, false)
 			require.NoError(t, err)
-			assert.Equal(t, username, saved.User)
+			// 'config add' saves the username in lower case.
+			assert.Equal(t, strings.ToLower(tokenUser), saved.User)
 			assert.NotEmpty(t, saved.Password)
 			assert.Empty(t, saved.AccessToken)
 
