@@ -639,7 +639,8 @@ func revokeToken(t *testing.T, tokenId string) {
 // 'jf rt ping' with the saved configuration. 'config add' sends the password to GET /api/security/encryptedPassword.
 // That endpoint used to look the user up by the principal name, so a token with a non-identity scope (which
 // authenticates as token:<username>) got 404. This failed for scoped JWTs, and from Artifactory 7.171.0 also for
-// scoped reference tokens (RTDEV-101226). The identity tokens are the baseline.
+// scoped reference tokens (RTDEV-101226). The identity tokens are the baseline. On Artifactory versions without
+// the server-side fix, the scoped cases fail with 404 from encryptedPassword: that is the bug this test catches.
 func TestConfigAddWithTokenAsPassword(t *testing.T) {
 	initAccessTest(t)
 	if *tests.JfrogAccessToken == "" {
@@ -684,27 +685,44 @@ func TestConfigAddWithTokenAsPassword(t *testing.T) {
 				password = created.ReferenceToken
 			}
 
-			serverId := fmt.Sprintf("token-as-password-%d", i)
-			// Keep the default --enc-password=true: encrypting the password is the call that failed.
-			err = coreTests.NewJfrogCli(execMain, "jfrog config", "").Exec("add", serverId, "--interactive=false",
-				"--url="+*tests.JfrogUrl, "--user="+tokenUser, "--password="+password)
-			if err != nil {
-				assert.NotContains(t, err.Error(), password)
+			// Run 'config add' the two non-interactive ways CI does: with --interactive=false, and with CI=true and no
+			// flag. It may warn about the password, but it must not prompt or fail.
+			for j, ciEnv := range []bool{false, true} {
+				t.Run(fmt.Sprintf("CI=%t", ciEnv), func(t *testing.T) {
+					serverId := fmt.Sprintf("token-as-password-%d-%d", i, j)
+					// Keep the default --enc-password=true: encrypting the password is the call that failed.
+					configArgs := []string{"add", serverId, "--url=" + *tests.JfrogUrl, "--user=" + tokenUser, "--password=" + password}
+					if ciEnv {
+						t.Setenv(coreutils.CI, "true")
+					} else {
+						t.Setenv(coreutils.CI, "false")
+						configArgs = append(configArgs, "--interactive=false")
+					}
+					if testCase.reference {
+						// Without --basic-auth-only, the next command first creates a refreshable token with the saved
+						// password, and Artifactory doesn't accept a reference token as the credential for that (400).
+						configArgs = append(configArgs, "--basic-auth-only=true")
+					}
+					err := coreTests.NewJfrogCli(execMain, "jfrog config", "").Exec(configArgs...)
+					if err != nil {
+						assert.NotContains(t, err.Error(), password)
+					}
+					require.NoError(t, err, "'jf config add' with the token as the password failed")
+					t.Cleanup(func() {
+						assert.NoError(t, coreTests.NewJfrogCli(execMain, "jfrog config", "").Exec("rm", serverId, "--quiet"))
+					})
+
+					saved, err := config.GetSpecificConfig(serverId, false, false)
+					require.NoError(t, err)
+					// 'config add' saves the username in lower case.
+					assert.Equal(t, strings.ToLower(tokenUser), saved.User)
+					assert.NotEmpty(t, saved.Password)
+					assert.Empty(t, saved.AccessToken)
+
+					assert.NoError(t, coreTests.NewJfrogCli(execMain, "jfrog rt", "--server-id="+serverId).Exec("ping"),
+						"'jf rt ping' with the saved configuration failed")
+				})
 			}
-			require.NoError(t, err, "'jf config add' with the token as the password failed")
-			t.Cleanup(func() {
-				assert.NoError(t, coreTests.NewJfrogCli(execMain, "jfrog config", "").Exec("rm", serverId, "--quiet"))
-			})
-
-			saved, err := config.GetSpecificConfig(serverId, false, false)
-			require.NoError(t, err)
-			// 'config add' saves the username in lower case.
-			assert.Equal(t, strings.ToLower(tokenUser), saved.User)
-			assert.NotEmpty(t, saved.Password)
-			assert.Empty(t, saved.AccessToken)
-
-			assert.NoError(t, coreTests.NewJfrogCli(execMain, "jfrog rt", "--server-id="+serverId).Exec("ping"),
-				"'jf rt ping' with the saved configuration failed")
 		})
 	}
 }
