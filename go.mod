@@ -25,11 +25,11 @@ require (
 	github.com/jfrog/gofrog v1.7.8
 	github.com/jfrog/jfrog-cli-application v1.0.2-0.20260917110731-d7783acedd8c
 	github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261216081459-29552a405692
-	github.com/jfrog/jfrog-cli-core/v2 v2.60.1-0.20261221101957-786d435c82c0
+	github.com/jfrog/jfrog-cli-core/v2 v2.60.1-0.20261222195731-0d8de1fdb8b4
 	github.com/jfrog/jfrog-cli-evidence v0.11.1-0.20261206081605-79be0b0985e2
 	github.com/jfrog/jfrog-cli-platform-services v1.10.1-0.20261123085525-855e89d2464b
 	github.com/jfrog/jfrog-cli-security v1.41.4
-	github.com/jfrog/jfrog-client-go v1.55.1-0.20261221101956-5e37e4903365
+	github.com/jfrog/jfrog-client-go v1.55.1-0.20261222175147-5abf5004f6d1
 	github.com/jszwec/csvutil v1.10.0
 	github.com/mattn/go-isatty v0.0.24
 	github.com/moby/moby/api v1.55.0
@@ -138,7 +138,7 @@ require (
 	github.com/jfrog/go-mockhttp v0.3.1 // indirect
 	github.com/jfrog/jfrog-apps-config v1.0.1 // indirect
 	github.com/kevinburke/ssh_config v1.6.0 // indirect
-	github.com/klauspost/compress v1.20.2 // indirect
+	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.0 // indirect
 	github.com/klauspost/pgzip v1.2.6 // indirect
 	github.com/ktrysmt/go-bitbucket v0.10.0 // indirect
@@ -252,4 +252,4 @@ require (
 // RTECO-2796: Skills GitHub remote/virtual support. Remove after the jfrog-cli-artifactory release.
 // replace github.com/jfrog/build-info-go => github.com/jfrog/build-info-go v1.13.1-0.20260915053625-0924f0a616bd
 
-replace github.com/jfrog/jfrog-cli-artifactory => github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261222175416-8cf709fd51e1
+replace github.com/jfrog/jfrog-cli-artifactory => github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261222201018-4b01e2b8bf40
