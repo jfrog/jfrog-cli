@@ -1557,8 +1557,12 @@ func pushCmd(c *cli.Context, image string) (err error) {
 	if err != nil {
 		return
 	}
+	filteredDockerArgs, skipBuildInfoOnXrayBlock, err := coreutils.ExtractBoolFlagFromArgs(filteredDockerArgs, container.SkipBuildInfoOnXrayBlockFlag)
+	if err != nil {
+		return
+	}
 	printDeploymentView := log.IsStdErrTerminal()
-	pushCommand := container.NewPushCommand(resolveContainerManagerType())
+	pushCommand := container.NewPushCommand(resolveContainerManagerType()).SetSkipBuildInfoOnXrayBlock(skipBuildInfoOnXrayBlock)
 	pushCommand.SetThreads(threads).SetDetailedSummary(detailedSummary || printDeploymentView).SetCmdParams(filteredDockerArgs).SetSkipLogin(skipLogin).SetBuildConfiguration(buildConfiguration).SetServerDetails(rtDetails).SetValidateSha(validateSha).SetImageTag(image)
 	supported, err := pushCommand.IsGetRepoSupported()
 	if err != nil {
