@@ -1021,8 +1021,8 @@ func TestAgentSkillsGitHubUpdateLocalSkillThroughVirtual(t *testing.T) {
 	assert.Empty(t, manifest.Source)
 }
 
-// Two sources with the same skill name in one project: update changes the install of the source of the
-// first target, and skips the install of the other source.
+// Two sources with the same skill name in one project: update without --source changes each install from the
+// source that its own manifest recorded.
 func TestAgentSkillsGitHubUpdateTwoSources(t *testing.T) {
 	repos := setupGitHubTest(t, kindVirtual)
 	projectDir := t.TempDir()
@@ -1032,13 +1032,14 @@ func TestAgentSkillsGitHubUpdateTwoSources(t *testing.T) {
 	claudeDir := filepath.Join(projectDir, skillProjectRelDir("claude-code"), ghSkillShared)
 	ageGhManifest(t, cursorDir)
 	ageGhManifest(t, claudeDir)
-	claudeBefore := readGhManifest(t, claudeDir)
 
 	require.NoError(t, ghRun(t, "update", ghSkillShared, "--repo="+repos.virtual, "--harness=cursor,claude-code", "--project-dir="+projectDir, "--quiet"))
 	cursor := readGhManifest(t, cursorDir)
 	assert.NotEqual(t, ghOlderCommit, cursor.InstalledVersion, "the install of the first source is updated")
 	assert.Equal(t, ghSourceA, cursor.Source)
-	assert.Equal(t, claudeBefore, readGhManifest(t, claudeDir), "the install of the other source is skipped")
+	claude := readGhManifest(t, claudeDir)
+	assert.NotEqual(t, ghOlderCommit, claude.InstalledVersion, "the install of the other source is updated from its own source")
+	assert.Equal(t, ghSourceB, claude.Source)
 }
 
 // Two harness installs with different pins are updated each to its own pin.
@@ -1534,6 +1535,7 @@ func TestAgentSkillsGitHubInstallByLabel(t *testing.T) {
 	base, first := ghInstallPath(t, repos.virtual, ghSkillOnlyInA, "--source="+ghSourceA, "--version="+ghOlderCommit)
 	require.NotEmpty(t, first.Version)
 	label := first.Version
+	require.NotEqual(t, ghOlderCommit, label, "the label must differ from the full commit, or the second install tests nothing new")
 	manifest := assertGitHubInstall(t, filepath.Join(base, ghSkillOnlyInA), repos.virtual, ghSkillOnlyInA, ghSourceA, ghOlderCommit, ghOlderCommit)
 	assert.Equal(t, label, manifest.InstalledLabel)
 
