@@ -50,7 +50,8 @@ func TestBuildDockerCreateFatManifestWithStaleManifest(t *testing.T) {
 	staleMetadata := buildxPush(t, workspace, imagePath+":stale", "linux/amd64", "stale")
 	staleDigest := readBuildxDigest(t, staleMetadata)
 
-	// Leave the stale manifest in the tag folder of the image.
+	// Leave the stale manifest in the tag folder of the image. A push alone can't create this state: Artifactory replaces
+	// the file when a manifest list is pushed over a single-manifest tag, so the stale manifest is copied in.
 	runRt(t, "copy", path.Join(tests.OciLocalRepo, imageName, "stale", "manifest.json"), path.Join(tests.OciLocalRepo, imageName, "1")+"/", "--flat")
 
 	t.Run("image is the manifest list", func(t *testing.T) {
