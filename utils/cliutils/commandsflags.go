@@ -494,10 +494,11 @@ const (
 	xrayScan = "scan"
 
 	// Unique config transfer flags
-	Force            = "force"
-	Verbose          = "verbose"
-	SourceWorkingDir = "source-working-dir"
-	TargetWorkingDir = "target-working-dir"
+	Force                = "force"
+	Verbose              = "verbose"
+	SourceWorkingDir     = "source-working-dir"
+	TargetWorkingDir     = "target-working-dir"
+	ConfigTransferMethod = "config-transfer-method"
 
 	// *** Distribution Commands' flags ***
 	// Base flags
@@ -1589,7 +1590,11 @@ var flagsMap = map[string]cli.Flag{
 	},
 	TargetWorkingDir: cli.StringFlag{
 		Name:  TargetWorkingDir,
-		Usage: "[Default: '/storage'] Local working directory on the target Artifactory server.` `",
+		Usage: "[Default: '/storage'] Local working directory on the target Artifactory server. Used by the plugin method only.` `",
+	},
+	ConfigTransferMethod: cli.StringFlag{
+		Name:  ConfigTransferMethod,
+		Usage: "[Default: auto] Method used to import the configuration into the target Artifactory. auto uses the native config transfer API when the target Artifactory version supports it, otherwise the config-import plugin. The native API is available on Artifactory SaaS targets only; use plugin for a self-hosted target. Values: auto, native, plugin.` `",
 	},
 
 	// Distribution's commands Flags
@@ -2309,7 +2314,7 @@ var commandFlags = map[string][]string{
 		BuildName, BuildNumber, module, Project,
 	},
 	TransferConfig: {
-		Force, Verbose, IncludeRepos, ExcludeRepos, SourceWorkingDir, TargetWorkingDir, PreChecks, transferConfigFormat,
+		Force, Verbose, IncludeRepos, ExcludeRepos, SourceWorkingDir, TargetWorkingDir, PreChecks, ConfigTransferMethod, transferConfigFormat,
 	},
 	TransferConfigMerge: {
 		IncludeRepos, ExcludeRepos, IncludeProjects, ExcludeProjects, transferConfigMergeFormat,
