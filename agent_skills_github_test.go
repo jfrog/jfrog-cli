@@ -1546,9 +1546,3 @@ func TestAgentSkillsGitHubInstallByLabel(t *testing.T) {
 	assert.Equal(t, label, second.Version)
 	assert.Equal(t, ghOlderCommit, second.Commit)
 }
-
-// list shows only the newest cached version of a GitHub skill and source. Older cached versions
-// (GET /skills/{slug}/versions on a remote repository) are not listed yet.
-func TestAgentSkillsGitHubListOlderCachedVersions(t *testing.T) {
-	t.Skip("Waiting for the server: older cached versions of a GitHub skill are not listed yet.")
-}
