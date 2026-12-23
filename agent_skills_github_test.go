@@ -1536,6 +1536,8 @@ func TestAgentSkillsGitHubInstallByLabel(t *testing.T) {
 	require.NotEmpty(t, first.Version)
 	label := first.Version
 	require.NotEqual(t, ghOlderCommit, label, "the label must differ from the full commit, or the second install tests nothing new")
+	// The label is a Git tag or 0.0.0-<yyyymmddhhmmss>-<sha12>. It is never a 40-character commit.
+	require.Regexp(t, `^(0\.0\.0-\d{14}-[0-9a-f]{12}|v?\d+\.\d+\.\d+[0-9A-Za-z.+-]*)$`, label, "the label must have the form of a tag or a generated version")
 	manifest := assertGitHubInstall(t, filepath.Join(base, ghSkillOnlyInA), repos.virtual, ghSkillOnlyInA, ghSourceA, ghOlderCommit, ghOlderCommit)
 	assert.Equal(t, label, manifest.InstalledLabel)
 
