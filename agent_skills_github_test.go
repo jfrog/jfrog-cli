@@ -14,8 +14,10 @@ import (
 
 	artUtils "github.com/jfrog/jfrog-cli-core/v2/artifactory/utils"
 	coreBuild "github.com/jfrog/jfrog-cli-core/v2/common/build"
+	coretests "github.com/jfrog/jfrog-cli-core/v2/utils/tests"
 	rtutils "github.com/jfrog/jfrog-client-go/artifactory/services/utils"
 	"github.com/jfrog/jfrog-client-go/http/httpclient"
+	"github.com/jfrog/jfrog-client-go/utils/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -1473,12 +1475,17 @@ func TestAgentSkillsGitHubRepoSelectionEnvAndFlag(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // A GitHub skill carries no evidence: the check is skipped, so the install works in quiet mode
-// even when quiet mode fails on missing evidence.
+// even when quiet mode fails on missing evidence. Needs an Artifactory with evidence: only there, a
+// CLI that does not skip the check fails this test.
 func TestAgentSkillsGitHubEvidenceGitHubSkill(t *testing.T) {
+	skipUnlessEvidenceGateEnabled(t)
 	repos := setupGitHubTest(t, kindVirtual)
 	t.Setenv("JFROG_SKILLS_DISABLE_QUIET_FAILURE", "")
+	_, logBuf, previousLog := coretests.RedirectLogOutputToBuffer()
+	t.Cleanup(func() { log.SetLogger(previousLog) })
 	base, _ := ghInstallPath(t, repos.virtual, ghSkillOnlyInA, "--source="+ghSourceA)
 	assertGitHubInstall(t, filepath.Join(base, ghSkillOnlyInA), repos.virtual, ghSkillOnlyInA, ghSourceA, "", "")
+	assert.Contains(t, logBuf.String(), "Skills from GitHub carry no evidence")
 }
 
 // A local skill without evidence fails in quiet mode through a virtual repository too.
