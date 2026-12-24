@@ -25,11 +25,11 @@ require (
 	github.com/jfrog/gofrog v1.7.8
 	github.com/jfrog/jfrog-cli-application v1.0.2-0.20260917110731-d7783acedd8c
 	github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261223040804-d109919e2c37
-	github.com/jfrog/jfrog-cli-core/v2 v2.60.1-0.20261222130942-c06541061a05
+	github.com/jfrog/jfrog-cli-core/v2 v2.60.1-0.20261224062237-6cf605b28452
 	github.com/jfrog/jfrog-cli-evidence v0.11.1-0.20261206081605-79be0b0985e2
 	github.com/jfrog/jfrog-cli-platform-services v1.10.1-0.20261123085525-855e89d2464b
 	github.com/jfrog/jfrog-cli-security v1.41.5
-	github.com/jfrog/jfrog-client-go v1.55.1-0.20261201094025-f76c665c8a45
+	github.com/jfrog/jfrog-client-go v1.55.1-0.20261221123507-a0f7b98d8e82
 	github.com/jszwec/csvutil v1.10.0
 	github.com/mattn/go-isatty v0.0.24
 	github.com/moby/moby/api v1.55.0
