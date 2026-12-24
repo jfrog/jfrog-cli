@@ -2053,9 +2053,6 @@ func TestAgentSkillsRoundTrip(t *testing.T) {
 // TestAgentSkillsRoundTripDeleteThenInstall verifies delete removes a version
 // and a later install of that version fails until it is republished.
 func TestAgentSkillsRoundTripDeleteThenInstall(t *testing.T) {
-	if runtime.GOOS == "linux" {
-		t.Skip("RTECO-2724: installing a deleted version does not report available versions")
-	}
 	initAgentSkillsTest(t)
 	defer cleanAgentSkillsTest()
 
