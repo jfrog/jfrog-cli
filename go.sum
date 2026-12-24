@@ -396,8 +396,8 @@ github.com/jfrog/jfrog-apps-config v1.0.1 h1:mtv6k7g8A8BVhlHGlSveapqf4mJfonwvXYL
 github.com/jfrog/jfrog-apps-config v1.0.1/go.mod h1:8AIIr1oY9JuH5dylz2S6f8Ym2MaadPLR6noCBO4C22w=
 github.com/jfrog/jfrog-cli-application v1.0.2-0.20260917110731-d7783acedd8c h1:B/svbJcwCMHjeC+HqpzH9yEC7GEvOj3HPotYpG4Ga7A=
 github.com/jfrog/jfrog-cli-application v1.0.2-0.20260917110731-d7783acedd8c/go.mod h1:RHjDVsgfIE+6N49R1t1nBjbK2Je4VTN7CQm9OlwtFnQ=
-github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261223200739-ffec8d446b96 h1:SG/AJfDYW8CilpDFlVoCKztmmFNKi3iqiwUUSJttC1o=
-github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261223200739-ffec8d446b96/go.mod h1:IpkzoTNlGpjCMS7MLUIuyOn8MLaAOxdWybBrxd6yebQ=
+github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261224095501-658a9501b0a4 h1:vvi8HsT9jSSw2Aj/ZG3oZ1SHUfbnC2SwM2kx5RJIls4=
+github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261224095501-658a9501b0a4/go.mod h1:IpkzoTNlGpjCMS7MLUIuyOn8MLaAOxdWybBrxd6yebQ=
 github.com/jfrog/jfrog-cli-core/v2 v2.60.1-0.20261222195731-0d8de1fdb8b4 h1:h/KWyWEnhO6a4hAN0WrTUd4BqZYJzE5E6JCSsl7eqkU=
 github.com/jfrog/jfrog-cli-core/v2 v2.60.1-0.20261222195731-0d8de1fdb8b4/go.mod h1:7TFgsGvXzauSo7KzbsR/SUkirc6Rb47cfhHAO2AvDQE=
 github.com/jfrog/jfrog-cli-evidence v0.11.1-0.20261206081605-79be0b0985e2 h1:9kXtLqItzzNbuTQ0ekKNl1Tz9HuPQKJ70UdTl45U26I=

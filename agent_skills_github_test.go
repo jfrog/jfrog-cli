@@ -701,7 +701,7 @@ func TestAgentSkillsGitHubInstallWrongSource(t *testing.T) {
 	}{
 		{"unknown-source-repo", "udaykb2/no-such-repo-xyz", "", []string{ghNotFound}},
 		{"source-dot-dot", "../..", "", []string{ghNotFound}},
-		{"source-dot-git", "a/.git", "", []string{ghNotFound}},
+		{"source-dot-git", "a/.git", "", []string{"invalid --source"}},
 		{"source-without-slash", "foo", "", []string{"invalid --source", "owner/repo"}},
 		{"source-with-three-parts", "a/b/c", "", []string{"invalid --source"}},
 		{"source-url", "https://github.com/" + ghSourceA, "", []string{"invalid --source"}},
@@ -718,6 +718,23 @@ func TestAgentSkillsGitHubInstallWrongSource(t *testing.T) {
 		assertErrorContainsAll(t, err, tc.want...)
 		assertNothingInstalled(t, base, slug)
 	}
+}
+
+// --source accepts the clone form of the repository: a .git suffix is removed, and the manifest holds owner/repo.
+func TestAgentSkillsGitHubInstallSourceDotGit(t *testing.T) {
+	repos := setupGitHubTest(t, kindVirtual)
+	base, _ := ghInstallPath(t, repos.virtual, ghSkillOnlyInA, "--source="+ghSourceA+".git")
+	assertGitHubInstall(t, filepath.Join(base, ghSkillOnlyInA), repos.virtual, ghSkillOnlyInA, ghSourceA, "", "")
+}
+
+// A failed install does not leave the folder of --path behind: it is created only when the skill is installed.
+func TestAgentSkillsGitHubInstallFailureLeavesNoFolder(t *testing.T) {
+	repos := setupGitHubTest(t, kindVirtual)
+	root := t.TempDir()
+	base := filepath.Join(root, "new", "nested")
+	err := ghRun(t, "install", ghSkillOnlyInA, "--repo="+repos.virtual, "--source="+ghSourceA, "--version=v9.9.9", "--path="+base, "--quiet")
+	assertErrorContainsAll(t, err, ghNotFound)
+	assert.NoDirExists(t, filepath.Join(root, "new"), "the folders of --path stay absent after a failed install")
 }
 
 // --source needs a repository with a GitHub remote: a local repository says so, a virtual repository with
@@ -1076,6 +1093,19 @@ func TestAgentSkillsGitHubUpdateNotInstalled(t *testing.T) {
 	assertErrorContainsAll(t, err, "update failed for all targets")
 }
 
+// A GitHub skill that is not installed is reported as not installed, before any server call, and update installs nothing.
+func TestAgentSkillsGitHubUpdateGitHubSkillNotInstalled(t *testing.T) {
+	repos := setupGitHubTest(t, kindVirtual)
+	base := t.TempDir()
+	out, err := ghRunOut(t, "update", ghSkillOnlyInA, "--repo="+repos.virtual, "--source="+ghSourceA, "--path="+base, "--quiet", "--format=json")
+	assertErrorContainsAll(t, err, "update failed for all targets")
+	summary := parseGhInstallSummary(t, out)
+	require.Len(t, summary.Results, 1)
+	assert.Equal(t, "failed", summary.Results[0].Status)
+	assert.Contains(t, summary.Results[0].Detail, "not installed")
+	assertNothingInstalled(t, base, ghSkillOnlyInA)
+}
+
 // ---------------------------------------------------------------------------
 // List and search
 // ---------------------------------------------------------------------------
@@ -1294,18 +1324,20 @@ func TestAgentSkillsGitHubSearchProperty(t *testing.T) {
 // Publish and delete by repository type
 // ---------------------------------------------------------------------------
 
-// Publish to a remote repository fails, and publish to a virtual repository without a default deployment repository fails.
+// Publish to a remote repository fails before any upload, and publish to a virtual repository without a default
+// deployment repository fails when the server refuses the upload.
 func TestAgentSkillsGitHubPublishFails(t *testing.T) {
 	repos := setupGitHubTest(t, kindRemote, kindVirtualNoDeploy)
 	slug := "publish-fails-skill"
 	for _, repo := range []string{repos.remote, repos.virtualNoDeploy} {
-		// The server refuses the upload: a remote repository does not accept deployments (404),
-		// a virtual repository without a default deployment repository answers 405.
-		wantStatus := "404"
-		if repo == repos.virtualNoDeploy {
-			wantStatus = "405"
+		if repo == repos.remote {
+			// The CLI reads the class of the repository and does not send the upload.
+			assertErrorContainsAll(t, ghRun(t, "publish", createTestSkill(t, slug, "1.0.0"), "--repo="+repo, "--skip-scan"),
+				"cannot publish to remote repository '"+repo+"'", "local repository")
+		} else {
+			// A virtual repository without a default deployment repository answers 405.
+			assertErrorContainsAll(t, ghRun(t, "publish", createTestSkill(t, slug, "1.0.0"), "--repo="+repo, "--skip-scan"), "upload failed", "405")
 		}
-		assertErrorContainsAll(t, ghRun(t, "publish", createTestSkill(t, slug, "1.0.0"), "--repo="+repo, "--skip-scan"), "upload failed", wantStatus)
 		ghAssertArtifactMissing(t, skillArtifactPath(repo, slug, "1.0.0"))
 		ghAssertArtifactMissing(t, skillArtifactPath(repos.local, slug, "1.0.0"))
 	}
@@ -1341,7 +1373,7 @@ func TestAgentSkillsGitHubPublishToVirtual(t *testing.T) {
 	assert.Contains(t, props.Properties["build.number"], buildNumber)
 }
 
-// A GitHub skill cannot be deleted: delete fails (also --dry-run) and the cached skill stays.
+// A GitHub skill cannot be deleted: delete fails before any request (also --dry-run) and the cached skill stays.
 func TestAgentSkillsGitHubDeleteOnRemoteFails(t *testing.T) {
 	repos := setupGitHubTest(t, kindRemote)
 	cacheAndWaitForSearch(t, repos.remote, ghCached{ghSkillTagged, ghSourceB, ghTag})
@@ -1352,12 +1384,9 @@ func TestAgentSkillsGitHubDeleteOnRemoteFails(t *testing.T) {
 	} {
 		out, err := ghRunOut(t, args...)
 		require.Error(t, err, "delete %v must fail", args)
-		if args[len(args)-1] == "--dry-run" {
-			assert.Contains(t, err.Error(), "not found", "a dry run on a remote repository finds no skill to delete")
-		} else {
-			assert.Contains(t, err.Error(), "failed to delete "+repos.remote+"/"+ghSkillTagged+"/", "delete of a GitHub skill")
-			assert.Contains(t, err.Error(), "404")
-		}
+		// The CLI reads the class of the repository first: no request is sent, also in a dry run.
+		assert.Contains(t, err.Error(), "cannot delete from remote repository '"+repos.remote+"'", "delete of a GitHub skill")
+		assert.NotContains(t, err.Error(), "404", "the CLI does not send the delete request")
 		assert.NotContains(t, out+err.Error(), "Would delete", "a dry run must not say that it would delete")
 	}
 	ghListRepoRows(t, repos.remote, nil, "the cached skill stays", func(rows []ghRepoListRow) error {
@@ -1368,7 +1397,7 @@ func TestAgentSkillsGitHubDeleteOnRemoteFails(t *testing.T) {
 	})
 }
 
-// Delete needs the key of the local repository: the server does not accept a virtual key.
+// Delete needs the key of the local repository: the CLI refuses a virtual key before any request.
 // After the delete of the local member, the virtual repository does not find the skill.
 func TestAgentSkillsGitHubDeleteThroughVirtual(t *testing.T) {
 	repos := setupGitHubTest(t, kindVirtual)
@@ -1376,7 +1405,7 @@ func TestAgentSkillsGitHubDeleteThroughVirtual(t *testing.T) {
 	publishLocalSkillVia(t, repos.virtual, slug, version, nil)
 
 	assertErrorContainsAll(t, ghRun(t, "delete", slug, "--repo="+repos.virtual, "--version="+version),
-		"failed to delete "+repos.virtual+"/"+slug+"/"+version, "404")
+		"cannot delete through virtual repository '"+repos.virtual+"'")
 	ghAssertSkillExists(t, slug, version)
 
 	require.NoError(t, ghRun(t, "delete", slug, "--repo="+repos.local, "--version="+version))
@@ -1405,10 +1434,11 @@ func TestAgentSkillsGitHubRepoSelectionDiscovery(t *testing.T) {
 	repos := setupGitHubTest(t, kindVirtual)
 
 	base := t.TempDir()
-	// The server answers 404 for the unknown repository, and the CLI reports it as a missing source.
-	assertErrorContainsAll(t, ghRun(t, "install", ghSkillOnlyInA, "--repo=no-such-skills-repo-xyz", "--source="+ghSourceA, "--path="+base, "--quiet"), ghNotFound)
+	// The server answers 404 for the unknown repository, and the CLI says that the repository does not exist.
+	assertErrorContainsAll(t, ghRun(t, "install", ghSkillOnlyInA, "--repo=no-such-skills-repo-xyz", "--source="+ghSourceA, "--path="+base, "--quiet"),
+		"repository 'no-such-skills-repo-xyz' was not found on server")
 	assertNothingInstalled(t, base, ghSkillOnlyInA)
-	assertErrorContainsAll(t, ghRun(t, "list", "--repo=no-such-skills-repo-xyz"), "404")
+	assertErrorContainsAll(t, ghRun(t, "list", "--repo=no-such-skills-repo-xyz"), "repository 'no-such-skills-repo-xyz' was not found on server")
 	require.Error(t, ghRun(t, "search", ghSkillOnlyInA, "--repo=no-such-skills-repo-xyz"))
 
 	for _, args := range [][]string{
