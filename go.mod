@@ -253,7 +253,7 @@ require (
 // jfrog-cli-artifactory#627, jfrog-cli-core#1650, jfrog-client-go#1420.
 // replace github.com/jfrog/build-info-go => github.com/jfrog/build-info-go v1.13.1-0.20260915053625-0924f0a616bd
 
-replace github.com/jfrog/jfrog-cli-artifactory => github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261223043321-1b3de75fd3b0
+replace github.com/jfrog/jfrog-cli-artifactory => github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261223200739-ffec8d446b96
 
 replace github.com/jfrog/jfrog-cli-core/v2 => github.com/jfrog/jfrog-cli-core/v2 v2.60.1-0.20261222195731-0d8de1fdb8b4
 

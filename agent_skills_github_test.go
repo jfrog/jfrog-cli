@@ -1071,8 +1071,9 @@ func TestAgentSkillsGitHubUpdateNotInstalled(t *testing.T) {
 	assert.Equal(t, "failed", summary.Results[0].Status)
 	assert.Contains(t, summary.Results[0].Detail, "not installed")
 
+	// A dry run fails too when every target fails, as the real update does.
 	_, err = ghRunOut(t, append(args, "--dry-run")...)
-	assert.NoError(t, err)
+	assertErrorContainsAll(t, err, "update failed for all targets")
 }
 
 // ---------------------------------------------------------------------------
@@ -1382,8 +1383,15 @@ func TestAgentSkillsGitHubDeleteThroughVirtual(t *testing.T) {
 	ghAssertSkillAbsent(t, slug, version)
 	waitForSkillDeindexedInRepo(t, repos.virtual, slug, version)
 	base := t.TempDir()
-	assertErrorContainsAll(t, ghRun(t, "install", slug, "--repo="+repos.virtual, "--version="+version, "--path="+base, "--quiet"),
-		"has no local versions in repository '"+repos.virtual+"'", "--source owner/repo")
+	// The skill is gone and no GitHub source is known for this name, so the CLI gives the plain "not found" error.
+	// When the server still lists a GitHub source for the name, the CLI says "has no local versions" and names --source.
+	err := ghRun(t, "install", slug, "--repo="+repos.virtual, "--version="+version, "--path="+base, "--quiet")
+	require.Error(t, err)
+	assert.Condition(t, func() bool {
+		msg := err.Error()
+		return strings.Contains(msg, "version '"+version+"' not found in repository '"+repos.virtual+"'") ||
+			(strings.Contains(msg, "has no local versions in repository '"+repos.virtual+"'") && strings.Contains(msg, "--source owner/repo"))
+	}, "unexpected error: %v", err)
 	assertNothingInstalled(t, base, slug)
 }
 
