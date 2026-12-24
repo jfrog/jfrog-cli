@@ -141,7 +141,9 @@ const (
 
 	// Access Token Create commands keys
 	AccessTokenCreate = "access-token-create"
+	AccessTokenVerify = "access-token-verify"
 	ExchangeOidcToken = "exchange-oidc-token"
+	TokenFile         = "token-file"
 	Api               = "api"
 	ApiDocsSearch     = "api-docs-search"
 	ApiDocsDescribe   = "api-docs-describe"
@@ -492,10 +494,11 @@ const (
 	xrayScan = "scan"
 
 	// Unique config transfer flags
-	Force            = "force"
-	Verbose          = "verbose"
-	SourceWorkingDir = "source-working-dir"
-	TargetWorkingDir = "target-working-dir"
+	Force                = "force"
+	Verbose              = "verbose"
+	SourceWorkingDir     = "source-working-dir"
+	TargetWorkingDir     = "target-working-dir"
+	ConfigTransferMethod = "config-transfer-method"
 
 	// *** Distribution Commands' flags ***
 	// Base flags
@@ -543,6 +546,7 @@ const (
 	// the description to the formats that command actually supports.
 	configShowFormat             = "config-show-format"
 	accessTokenCreateFormat      = "access-token-create-format"
+	accessTokenVerifyFormat      = "access-token-verify-format"
 	exchangeOidcTokenFormat      = "exchange-oidc-token-format"
 	licenseAcquireFormat         = "license-acquire-format"
 	licenseDeployFormat          = "license-deploy-format"
@@ -712,6 +716,14 @@ var flagsMap = map[string]cli.Flag{
 		Name:  Format,
 		Usage: "[Optional] " + components.GetFormatFlagDescription([]format.OutputFormat{format.Json, format.Table}) + "` `",
 	},
+	accessTokenVerifyFormat: cli.StringFlag{
+		Name:  Format,
+		Usage: "[Optional] " + components.GetFormatFlagDescription([]format.OutputFormat{format.Table, format.Json}) + "` `",
+	},
+	TokenFile: cli.StringFlag{
+		Name:  TokenFile,
+		Usage: "[Optional] Path to a file that holds the token to verify, or the JSON output of jf atc. Without it, the token is read from stdin.` `",
+	},
 	exchangeOidcTokenFormat: cli.StringFlag{
 		Name:  Format,
 		Usage: "[Optional] " + components.GetFormatFlagDescription([]format.OutputFormat{format.Json, format.Table}) + "` `",
@@ -791,7 +803,7 @@ var flagsMap = map[string]cli.Flag{
 	},
 	password: cli.StringFlag{
 		Name:  password,
-		Usage: "[Optional] JFrog password.` `",
+		Usage: "[Optional] JFrog reference token. Passwords and API keys are deprecated.` `",
 	},
 	accessToken: cli.StringFlag{
 		Name:  accessToken,
@@ -1143,7 +1155,7 @@ var flagsMap = map[string]cli.Flag{
 	},
 	bypassArchiveInspection: cli.BoolFlag{
 		Name:  bypassArchiveInspection,
-		Usage: "[Default: false] Set to true to bypass the archive security inspection before it is unarchived. Used with the 'explode' option.` `",
+		Usage: "[Default: false] Set to true to bypass the archive security inspection before it is unarchived. Use it only for trusted archives. Used with the 'explode' option.` `",
 	},
 	validateSymlinks: cli.BoolFlag{
 		Name:  validateSymlinks,
@@ -1578,7 +1590,11 @@ var flagsMap = map[string]cli.Flag{
 	},
 	TargetWorkingDir: cli.StringFlag{
 		Name:  TargetWorkingDir,
-		Usage: "[Default: '/storage'] Local working directory on the target Artifactory server.` `",
+		Usage: "[Default: '/storage'] Local working directory on the target Artifactory server. Used by the plugin method only.` `",
+	},
+	ConfigTransferMethod: cli.StringFlag{
+		Name:  ConfigTransferMethod,
+		Usage: "[Default: auto] Method used to import the configuration into the target Artifactory. auto uses the native config transfer API when the target Artifactory version supports it, otherwise the config-import plugin. The native API is available on Artifactory SaaS targets only; use plugin for a self-hosted target. Values: auto, native, plugin.` `",
 	},
 
 	// Distribution's commands Flags
@@ -1873,7 +1889,7 @@ var flagsMap = map[string]cli.Flag{
 	},
 	configPassword: cli.StringFlag{
 		Name:  password,
-		Usage: "[Optional] JFrog Platform password or API key.` `",
+		Usage: "[Optional] JFrog Platform reference token. Passwords and API keys are deprecated: they fail the command in interactive mode, and log a warning with --interactive=false.` `",
 	},
 	configAccessToken: cli.StringFlag{
 		Name:  accessToken,
@@ -2298,7 +2314,7 @@ var commandFlags = map[string][]string{
 		BuildName, BuildNumber, module, Project,
 	},
 	TransferConfig: {
-		Force, Verbose, IncludeRepos, ExcludeRepos, SourceWorkingDir, TargetWorkingDir, PreChecks, transferConfigFormat,
+		Force, Verbose, IncludeRepos, ExcludeRepos, SourceWorkingDir, TargetWorkingDir, PreChecks, ConfigTransferMethod, transferConfigFormat,
 	},
 	TransferConfigMerge: {
 		IncludeRepos, ExcludeRepos, IncludeProjects, ExcludeProjects, transferConfigMergeFormat,
@@ -2432,6 +2448,9 @@ var commandFlags = map[string][]string{
 		platformUrl, user, password, accessToken, sshPassphrase, sshKeyPath, serverId, ClientCertPath, ClientCertKeyPath,
 		atcProject, atcGrantAdmin, atcGroups, atcScope, atcExpiry,
 		atcRefreshable, atcDescription, atcAudience, atcReference, accessTokenCreateFormat,
+	},
+	AccessTokenVerify: {
+		serverId, TokenFile, accessTokenVerifyFormat,
 	},
 	ExchangeOidcToken: {
 		url, OidcTokenID, OidcAudience, OidcProviderName, OidcProviderType, ApplicationKey, Project, repository, exchangeOidcTokenFormat,
