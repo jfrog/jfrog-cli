@@ -15,8 +15,8 @@ replace (
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/agnivade/levenshtein v1.2.1
-	github.com/buger/jsonparser v1.3.0
+	github.com/agnivade/levenshtein v1.2.2
+	github.com/buger/jsonparser v1.7.0
 	github.com/gocarina/gocsv v0.0.0-20260607070740-0735908c6461
 	github.com/gookit/color v1.6.3
 	github.com/jedib0t/go-pretty/v6 v6.9.6
@@ -30,9 +30,9 @@ require (
 	github.com/jfrog/jfrog-cli-platform-services v1.10.1-0.20261123085525-855e89d2464b
 	github.com/jfrog/jfrog-cli-security v1.41.5
 	github.com/jfrog/jfrog-client-go v1.55.1-0.20261221123507-a0f7b98d8e82
-	github.com/jszwec/csvutil v1.10.0
+	github.com/jszwec/csvutil v1.10.2
 	github.com/mattn/go-isatty v0.0.24
-	github.com/moby/moby/api v1.55.0
+	github.com/moby/moby/api v1.57.1
 	github.com/spf13/viper v1.21.0
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.43.0
@@ -40,7 +40,7 @@ require (
 	github.com/xeipuuv/gojsonschema v1.2.0
 	golang.org/x/exp v0.0.0-20261218190411-d2ce13eaf1d9
 	golang.org/x/sys v0.51.0
-	golang.org/x/term v0.48.0
+	golang.org/x/term v0.49.0
 	gopkg.in/yaml.v2 v2.4.0
 	gopkg.in/yaml.v3 v3.0.1
 )
