@@ -1165,12 +1165,14 @@ func TestSetupMavenCommand(t *testing.T) {
 	// Remove the artifact from the .m2 cache to force artifactory resolve.
 	assert.NoError(t, os.RemoveAll(filepath.Join(homeDir, ".m2", "repository", "commons-collections", "commons-collections")))
 
-	// Run `mvn install` to resolve the artifact from Artifactory and force it to be downloaded.
-	output, err := exec.Command("mvn", "dependency:get",
+	// Run `mvn dependency:get` to resolve the artifact from Artifactory and force it to be downloaded.
+	// The remote repository fetches the plugin and its dependencies from Maven Central, which sometimes
+	// answers with a temporary error (for example 502). Retry so a single upstream failure does not fail the test.
+	// Each attempt resumes from what Artifactory has already cached.
+	output, err := runMvnWithRetries(t, 3, "dependency:get",
 		"-DgroupId=commons-collections",
 		"-DartifactId=commons-collections",
-		"-Dversion=3.2.1", "-X").Output()
-	log.Info(string(output))
+		"-Dversion=3.2.1", "-X")
 	assert.NoError(t, err, fmt.Sprintf("%s\n%q", string(output), err))
 
 	// Validate that the artifact exists in the cache after running the test.
@@ -1179,6 +1181,22 @@ func TestSetupMavenCommand(t *testing.T) {
 	if assert.NoError(t, err, "Failed to find the artifact in the cache: "+moduleCacheUrl) {
 		assert.Equal(t, http.StatusOK, res.StatusCode)
 	}
+}
+
+// runMvnWithRetries runs mvn with the given arguments up to maxAttempts times and returns the output of the last attempt.
+func runMvnWithRetries(t *testing.T, maxAttempts int, args ...string) (output []byte, err error) {
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		output, err = exec.Command("mvn", args...).Output()
+		log.Info(string(output))
+		if err == nil {
+			return output, nil
+		}
+		if attempt < maxAttempts {
+			t.Logf("mvn attempt %d of %d failed: %v. Retrying.", attempt, maxAttempts, err)
+			time.Sleep(10 * time.Second)
+		}
+	}
+	return output, err
 }
 
 func prepareMavenSetupTest(t *testing.T, homeDir string) func() {
