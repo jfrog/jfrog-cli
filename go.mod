@@ -25,7 +25,7 @@ require (
 	github.com/jfrog/gofrog v1.7.8
 	github.com/jfrog/jfrog-cli-application v1.0.2-0.20260917110731-d7783acedd8c
 	github.com/jfrog/jfrog-cli-artifactory v0.8.1-0.20261228084123-1b64a559118f
-	github.com/jfrog/jfrog-cli-core/v2 v2.60.1-0.20261228092046-ca1882ad3a68
+	github.com/jfrog/jfrog-cli-core/v2 v2.60.1-0.20261228102051-acb057518384
 	github.com/jfrog/jfrog-cli-evidence v0.11.1-0.20261206081605-79be0b0985e2
 	github.com/jfrog/jfrog-cli-platform-services v1.10.1-0.20261123085525-855e89d2464b
 	github.com/jfrog/jfrog-cli-security v1.41.5
