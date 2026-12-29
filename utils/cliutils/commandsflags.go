@@ -1275,11 +1275,11 @@ var flagsMap = map[string]cli.Flag{
 	},
 	envInclude: cli.StringFlag{
 		Name:  envInclude,
-		Usage: "[Default: *] List of patterns in the form of \"value1;value2;...\" Only environment variables match those patterns will be included.` `",
+		Usage: "[Default: *] List of patterns in the form of \"value1;value2;...\" Only environment variables matching those patterns will be included.` `",
 	},
 	envExclude: cli.StringFlag{
 		Name:  envExclude,
-		Usage: "[Default: *password*;*psw*;*secret*;*key*;*token*;*auth*] List of case insensitive patterns in the form of \"value1;value2;...\". Environment variables match those patterns will be excluded.` `",
+		Usage: "[Default: *password*;*psw*;*secret*;*key*;*token*;*auth*] List of case insensitive patterns in the form of \"value1;value2;...\". Environment variables matching those patterns will be excluded.` `",
 	},
 	badRecursive: cli.BoolTFlag{
 		Name:  recursive,

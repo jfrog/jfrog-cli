@@ -71,7 +71,7 @@ const (
 	JfrogCliDependenciesDir = `	JFROG_CLI_DEPENDENCIES_DIR
 		[Default: $JFROG_CLI_HOME_DIR/dependencies]
 		Defines the directory to which JFrog CLI's internal dependencies are downloaded.
-		Support by the following commands: maven and gradle`
+		Supported by the following commands: maven and gradle`
 
 	JfrogCliMinChecksumDeploySizeKb = `	JFROG_CLI_MIN_CHECKSUM_DEPLOY_SIZE_KB
 		[Default: 10]
@@ -81,7 +81,7 @@ const (
 	JfrogCliFailNoOp = `	JFROG_CLI_FAIL_NO_OP
 		[Default: false]
 		Set to true to return exit code 2 if no files are affected.
-		Support by the following commands: copy, delete, delete-props, set-props, download, move, search and upload`
+		Supported by the following commands: copy, delete, delete-props, set-props, download, move, search and upload`
 
 	JfrogCliUploadEmptyArchive = `	` + services.JfrogCliUploadEmptyArchiveEnv + `
 		[Default: false]
@@ -133,7 +133,7 @@ var (
 	JfrogCliEnvExclude = `	JFROG_CLI_ENV_EXCLUDE
 		[Default: *password*;*psw*;*secret*;*key*;*token*;*auth*]
 		List of case insensitive semicolon-separated(;) patterns in the form of "value1;value2;...".
-		Environment variables match those patterns will be excluded.
+		Environment variables matching those patterns will be excluded.
 		This environment variable is used by the "` + coreutils.GetCliExecutableName() + ` rt build-publish" command,
 		in case the --env-exclude command option is not sent.`
 )
