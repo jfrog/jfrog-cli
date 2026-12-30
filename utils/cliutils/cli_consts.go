@@ -4,7 +4,7 @@ import "time"
 
 const (
 	// General CLI constants
-	CliVersion  = "2.139.0"
+	CliVersion  = "2.140.0"
 	ClientAgent = "jfrog-cli-go"
 
 	// CLI base commands constants:
