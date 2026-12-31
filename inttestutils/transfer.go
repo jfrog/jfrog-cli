@@ -153,7 +153,7 @@ func AsyncUpdateThreads(wg *sync.WaitGroup, filesTransferFinished *bool, t *test
 		threadsCount := 0
 		defer wg.Done()
 
-		// Wait for the number of threads to be updated to the non-zero default and increace the number of threads by 1
+		// Wait for the number of threads to be updated to the non-zero default and increase the number of threads by 1
 		for !*filesTransferFinished {
 			threadsCount = transferfiles.GetChunkBuilderThreads()
 			if threadsCount == 0 {

@@ -237,7 +237,7 @@ func TestSetupGradleCommand(t *testing.T) {
 	assert.NoError(t, err)
 
 	// This module is part of the dependencies in the build.gradle file of the current test project.
-	// We want to ensure that it is not exist in the cache before running the build command.
+	// We want to ensure that it does not exist in the cache before running the build command.
 	moduleCacheUrl := serverDetails.ArtifactoryUrl + tests.GradleRemoteRepo + "-cache/com/fasterxml/jackson/core/jackson-core/2.13.2/jackson-core-2.13.2.jar"
 	_, _, err = client.GetRemoteFileDetails(moduleCacheUrl, artHttpDetails)
 	assert.ErrorContains(t, err, "404")

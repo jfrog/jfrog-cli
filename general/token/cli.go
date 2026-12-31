@@ -268,7 +268,7 @@ func assertAccessTokenAvailable(serverDetails *coreConfig.ServerDetails) error {
 
 // The OIDC token ID can be provided as a command line argument or as a flag or environment variable.
 // Depends on the origin of the command.
-// For example when used in CI/CD, the token ID is provided as a environment variable.
+// For example when used in CI/CD, the token ID is provided as an environment variable.
 func getOidcTokenIdInput(c *cli.Context) string {
 	oidcTokenId := c.Args().Get(1)
 	if oidcTokenId == "" {
