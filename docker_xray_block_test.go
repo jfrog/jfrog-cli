@@ -45,8 +45,8 @@ type xrayBlockTestEnv struct {
 
 // TestContainerPushBuildInfoOnXrayBlock pushes images to a repository with an Xray watch whose policy blocks the
 // download of unscanned and vulnerable artifacts. Right after a push, the pushed manifest can't be downloaded, so the
-// build-info can't be read from it. With container.BuildInfoOnXrayBlockEnv, the build-info is created from Artifactory
-// search results instead.
+// build-info can't be read from it. Without the --skip-build-info-on-xray-block flag, the build-info is created from
+// Artifactory search results instead. With the flag, the build-info is skipped.
 // It needs an Xray, so it runs only with both '-test.docker' and '-test.xray'.
 func TestContainerPushBuildInfoOnXrayBlock(t *testing.T) {
 	if !*tests.TestDocker || !*tests.TestXray {

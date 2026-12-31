@@ -2082,7 +2082,7 @@ var flagsMap = map[string]cli.Flag{
 	},
 	skipBuildInfoOnXrayBlock: cli.BoolFlag{
 		Name:  skipBuildInfoOnXrayBlock,
-		Usage: "[Default: false] Set to true to push the image without build-info, with a warning, when an Xray policy blocks reading the pushed image from Artifactory (HTTP 403). Without it, the command fails in that case.` `",
+		Usage: "[Default: false] Set to true to push the image without build-info, with a warning, when an Xray policy blocks reading the pushed image from Artifactory (HTTP 403). Without it, the build-info is created from Artifactory search results, and the command fails only if the pushed image files can't be identified with certainty.` `",
 	},
 	Revision: cli.StringFlag{
 		Name:  Revision,
